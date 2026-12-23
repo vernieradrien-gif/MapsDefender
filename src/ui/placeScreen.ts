@@ -16,6 +16,8 @@ export interface PlaceResult {
 }
 
 export interface PlaceScreenState {
+  /** Choix du lieu d'une carrière : pas de rayon ni de cartes enregistrées. */
+  career: boolean;
   radius: number;
   radii: readonly number[];
   busy: 'search' | 'locate' | null;
@@ -42,6 +44,9 @@ export class PlaceScreen extends Overlay {
   private readonly searchButton: HTMLButtonElement;
   private readonly positionButton: HTMLButtonElement;
   private readonly radiusRow: HTMLElement;
+  private readonly radiusLabel: HTMLElement;
+  private readonly heading: HTMLElement;
+  private readonly intro: HTMLElement;
   private readonly status: HTMLElement;
   private readonly results: HTMLElement;
   private readonly saved: HTMLElement;
@@ -81,12 +86,15 @@ export class PlaceScreen extends Overlay {
     this.results = el('div', 'place-results');
     this.saved = el('div', 'place-saved');
 
+    this.heading = el('h2', 'title');
+    this.intro = el('p', 'tagline small');
+    this.radiusLabel = el('p', 'place-label', escapeHtml(t('place.radius')));
     content.append(
-      el('h2', 'title', escapeHtml(t('place.title'))),
-      el('p', 'tagline small', escapeHtml(t('place.intro'))),
+      this.heading,
+      this.intro,
       form,
       this.positionButton,
-      el('p', 'place-label', escapeHtml(t('place.radius'))),
+      this.radiusLabel,
       this.radiusRow,
       this.status,
       this.results,
@@ -105,6 +113,9 @@ export class PlaceScreen extends Overlay {
 
   update(state: PlaceScreenState): void {
     const h = this.handlers;
+    this.heading.textContent = t(state.career ? 'career.new' : 'place.title');
+    this.intro.textContent = t(state.career ? 'career.placeIntro' : 'place.intro');
+    for (const node of [this.radiusLabel, this.radiusRow, this.saved]) node.classList.toggle('hidden', state.career);
     this.searchButton.disabled = state.busy !== null;
     this.positionButton.disabled = state.busy !== null;
     this.searchButton.querySelector('span')!.textContent = state.busy === 'search' ? t('place.searching') : t('place.search');

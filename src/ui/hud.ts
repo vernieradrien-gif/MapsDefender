@@ -117,13 +117,13 @@ export class Hud {
     setText(this.money, formatNumber(game.money));
     setText(this.hp, String(game.baseHp));
     this.hpStat.classList.toggle('stat-danger', game.baseHp <= game.baseMaxHp * 0.25);
-    setText(this.wave, t('hud.waveValue', { current: game.wavesLaunched, total: game.totalWaves }));
+    setText(this.wave, game.endless ? t('hud.waveEndless', { current: game.wavesLaunched }) : t('hud.waveValue', { current: game.wavesLaunched, total: game.totalWaves }));
 
     const canCall = game.canCallNextWave();
     let label: string;
     if (canCall) {
       label = t('hud.nextWaveIn', { seconds: Math.max(0, Math.ceil(game.nextWaveCountdown ?? 0)) });
-    } else if (game.wavesLaunched >= game.totalWaves) {
+    } else if (!game.endless && game.wavesLaunched >= game.totalWaves) {
       label = t('hud.lastWave');
     } else {
       label = t('hud.waveInProgress', { current: game.wavesLaunched });
@@ -137,6 +137,6 @@ export class Hud {
     this.bonus.classList.toggle('hidden', !(game.canBoost() || game.canSupply() || game.canRepair()));
     this.boosted.classList.toggle('hidden', boosted === null);
     if (boosted !== null) setText(this.boosted.lastElementChild as HTMLElement, t('hud.boostActive', { wave: boosted }));
-    this.moveBase.classList.toggle('hidden', !(game.phase === 'running' && game.wavesLaunched === 0));
+    this.moveBase.classList.toggle('hidden', !(game.phase === 'running' && game.mode === 'classic' && game.wavesLaunched === 0));
   }
 }

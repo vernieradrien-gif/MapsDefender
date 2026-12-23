@@ -1,4 +1,5 @@
 import { loadConfig } from '../config';
+import { buildCareerFrom } from './career';
 import { moveBase } from './mapBuilder';
 import { buildPlaceMap } from './placeMap';
 import type { WorkerRequest, WorkerResponse } from './mapBuilderClient';
@@ -18,6 +19,9 @@ scope.onmessage = (event) => {
   const message = event.data;
   if (message.kind === 'build') {
     scope.postMessage({ id: message.id, kind: 'build', result: buildPlaceMap(message.request, config) });
+  } else if (message.kind === 'career') {
+    const onStage = (done: number, total: number) => scope.postMessage({ id: message.id, kind: 'careerStage', done, total });
+    scope.postMessage({ id: message.id, kind: 'career', result: buildCareerFrom(message.request, config, onStage) });
   } else {
     scope.postMessage({ id: message.id, kind: 'moveBase', result: moveBase(message.map, message.buildingId, config) });
   }

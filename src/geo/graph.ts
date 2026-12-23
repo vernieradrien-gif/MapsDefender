@@ -46,6 +46,20 @@ function segmentIntersection(a: Vec2, b: Vec2, c: Vec2, d: Vec2): { t: number; u
   return { t, u };
 }
 
+/** Rectangle englobant d'une ligne, agrandi d'une marge. */
+function boxOf(line: readonly Vec2[], margin: number): Bounds {
+  const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const p of line) {
+    box.minX = Math.min(box.minX, p.x - margin);
+    box.minY = Math.min(box.minY, p.y - margin);
+    box.maxX = Math.max(box.maxX, p.x + margin);
+    box.maxY = Math.max(box.maxY, p.y + margin);
+  }
+  return box;
+}
+
+const overlap = (a: Bounds, b: Bounds) => a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
+
 /**
  * Construit le graphe : les extrémités posées sur une autre rue (jonctions en T)
  * et les croisements deviennent des carrefours ; les points intermédiaires
@@ -55,9 +69,10 @@ export function buildStreetGraph(streets: readonly Street[], tolerance = 0.5): S
   // 1. Points de coupure à insérer dans chaque segment : { rue, segment } -> [t].
   const lines = streets.map((s) => s.points.map((p) => ({ x: p.x, y: p.y })));
   const cuts = lines.map((line) => line.map(() => [] as number[]));
+  const boxes = lines.map((line) => boxOf(line, tolerance));
   for (let i = 0; i < lines.length; i++) {
     for (let j = 0; j < lines.length; j++) {
-      if (i === j) continue;
+      if (i === j || !overlap(boxes[i]!, boxes[j]!)) continue;
       const li = lines[i]!;
       const lj = lines[j]!;
       // Extrémités de i posées sur un segment de j.
@@ -193,8 +208,8 @@ export interface ShortestPaths {
   via: number[];
 }
 
-/** Dijkstra depuis `source`, en évitant les nœuds `blocked`. */
-export function dijkstra(graph: StreetGraph, source: number, blocked?: ReadonlySet<number>): ShortestPaths {
+/** Dijkstra depuis `source`, en évitant les nœuds `blocked` ; s'arrête dès que `until` est atteint. */
+export function dijkstra(graph: StreetGraph, source: number, blocked?: ReadonlySet<number>, until = -1): ShortestPaths {
   const n = graph.nodes.length;
   const dist = new Array<number>(n).fill(Infinity);
   const via = new Array<number>(n).fill(-1);
@@ -203,6 +218,7 @@ export function dijkstra(graph: StreetGraph, source: number, blocked?: ReadonlyS
   heap.push(source, 0);
   while (heap.size > 0) {
     const [u, d] = heap.pop();
+    if (u === until) break;
     if (d > dist[u]!) continue;
     for (const eid of graph.adjacency[u]!) {
       const e = graph.edges[eid]!;
@@ -280,24 +296,32 @@ export function coverRoutes(
   const order = [...graph.edges].sort((x, y) => baseDistance(y) - baseDistance(x) || x.id - y.id);
   for (const edge of order) {
     if (covered.has(edge.id) || !required(edge)) continue;
-    let best: { entry: number; nodes: number[]; edges: number[]; length: number } | null = null;
-    for (const entry of entries) {
-      for (const [from, to] of [[edge.a, edge.b], [edge.b, edge.a]] as const) {
-        if (from === base) continue;
-        const head = pathTo(graph, fromEntryAvoidingBase.get(entry)!, from);
-        if (!head || head.nodes.includes(to)) continue;
-        // Suite jusqu'à la base sans repasser par les carrefours déjà traversés.
-        const tail = pathTo(graph, dijkstra(graph, to, new Set(head.nodes)), base);
-        if (!tail) continue;
-        const nodes = [...head.nodes, ...tail.nodes];
-        const edges = [...head.edges, edge.id, ...tail.edges];
-        const length = lengthOf(edges);
-        if (!best || length < best.length) best = { entry, nodes, edges, length };
-      }
+    let best: { entry: number; nodes: number[]; edges: number[]; length: number; rank: number } | null = null;
+    // Accès possibles, du plus prometteur au moins bon : `atLeast` est la longueur
+    // si la suite n'avait aucun détour à faire. On s'arrête dès qu'aucun ne peut faire mieux.
+    const options = entries
+      .flatMap((entry) => [
+        { entry, from: edge.a, to: edge.b },
+        { entry, from: edge.b, to: edge.a },
+      ])
+      .map((o, rank) => ({ ...o, rank, atLeast: fromEntryAvoidingBase.get(o.entry)!.dist[o.from]! + edge.length + toBase.dist[o.to]! }))
+      .filter((o) => o.from !== base && Number.isFinite(o.atLeast))
+      .sort((x, y) => x.atLeast - y.atLeast || x.rank - y.rank);
+    for (const { entry, from, to, rank, atLeast } of options) {
+      if (best && atLeast > best.length + 1e-6) break;
+      const head = pathTo(graph, fromEntryAvoidingBase.get(entry)!, from);
+      if (!head || head.nodes.includes(to)) continue;
+      // Suite jusqu'à la base sans repasser par les carrefours déjà traversés.
+      const tail = pathTo(graph, dijkstra(graph, to, new Set(head.nodes), base), base);
+      if (!tail) continue;
+      const nodes = [...head.nodes, ...tail.nodes];
+      const edges = [...head.edges, edge.id, ...tail.edges];
+      const length = lengthOf(edges);
+      if (!best || length < best.length || (length === best.length && rank < best.rank)) best = { entry, nodes, edges, length, rank };
     }
     // Le plus court accès peut couper la suite : on cherche alors un itinéraire exact (flot).
-    best ??= routeThroughEdge(graph, edge, entrySet, base);
-    if (best) addRoute(best.entry, best.nodes, best.edges);
+    const found = best ?? routeThroughEdge(graph, edge, entrySet, base);
+    if (found) addRoute(found.entry, found.nodes, found.edges);
     else uncovered.push(edge.id);
   }
   return { routes, uncovered: uncovered.filter((id) => !covered.has(id)) };

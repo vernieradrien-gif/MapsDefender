@@ -95,6 +95,13 @@ describe('emplacements de tourelles', () => {
     expect(slots.some((s) => s.x === 310 && s.y === 2)).toBe(false);
   });
 
+  it('aucun socle dans le bâtiment à protéger', () => {
+    const building = { ...houses(20)[0]!, footprint: orientedRect({ x: 780, y: -20 }, { x: 1, y: 0 }, 40, 14) };
+    const slots = placeTowerSlots({ paths: [path], streets, buildings: [], areas: [], base, bounds, baseBuilding: building }, rules);
+    expect(slots.length).toBeGreaterThan(0);
+    for (const s of slots) expect(pointInPolygon(s, building.footprint)).toBe(false);
+  });
+
   it('ne pose jamais plus de socles que le maximum', () => {
     const many = { minX: -100, minY: -100, maxX: 5000, maxY: 100 };
     const long = { id: 'p', points: [{ x: 0, y: 0 }, { x: 5000, y: 0 }] };

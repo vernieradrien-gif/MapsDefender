@@ -1,4 +1,4 @@
-import type { EnemyConfig, GameConfig, TowerConfig } from '../config';
+import type { DifficultyConfig, EnemyConfig, GameConfig, TowerConfig } from '../config';
 import { canAfford, killScore, victoryScore, waveBonus, waveClearScore } from './economy';
 import type { GameEvent } from './events';
 import { PreparedPath, type PathSample } from './path';
@@ -21,7 +21,21 @@ export type PlaceTowerResult =
   | 'invalid-slot'
   | 'occupied'
   | 'unknown-tower'
+  | 'locked'
   | 'insufficient-funds';
+
+/** Partie libre sur une carte, ou étape d'une carrière. */
+export type GameMode = 'classic' | 'career';
+
+/** Dispositif gardé d'une étape de carrière à la suivante (repéré par son bâtiment, ou sa position sur un socle). */
+export interface CarriedTower {
+  type: string;
+  level: number;
+  invested: number;
+  buildingId: number | null;
+  x: number;
+  y: number;
+}
 
 export type UpgradeTowerResult = 'ok' | 'game-over' | 'unknown-tower' | 'max-level' | 'insufficient-funds';
 
@@ -67,6 +81,9 @@ export interface Tower {
   damage: number;
   fireInterval: number;
   slow: number;
+  /** Renfort donné aux voisins (relais), et renfort reçu du meilleur relais à portée (compris dans `damage`). */
+  boost: number;
+  boosted: number;
   /** Secondes avant le prochain tir possible. */
   cooldown: number;
   /** Orientation de la tourelle (radians). */
@@ -130,6 +147,13 @@ export interface GameSnapshot {
   lastSupplyWave?: number | null;
   repairs?: number;
   damageTaken?: number;
+  /** Absents des sauvegardes d'avant la version 1.1. */
+  mode?: GameMode;
+  difficulty?: string;
+  firstWave?: number;
+  lastWave?: number;
+  endless?: boolean;
+  baseMaxHp?: number;
   towers: { id: number; type: string; slotId: number; level: number; invested: number; cooldown: number; angle: number }[];
   enemies: { id: number; type: string; wave: number; pathIndex: number; distance: number; offset: number; hp: number; maxHp: number }[];
   projectiles: Omit<Projectile, 'prevX' | 'prevY' | 'alive'>[];
@@ -158,6 +182,16 @@ export interface GameOptions {
   bonuses?: GameBonuses;
   /** Remplace la préparation avant la vague 1 (s) : plus longue pour la première partie. */
   prepSeconds?: number;
+  mode?: GameMode;
+  /** Difficulté (par défaut la première). */
+  difficulty?: DifficultyConfig;
+  /** Première et dernière vagues (étapes de carrière) ; par défaut 1 et waves.total. */
+  firstWave?: number;
+  lastWave?: number;
+  /** Dispositifs que le joueur peut poser ; tous par défaut. */
+  unlocked?: readonly string[];
+  /** Dispositifs déjà en place (étape de carrière précédente). */
+  carried?: readonly CarriedTower[];
 }
 
 /**
@@ -174,6 +208,10 @@ export class Game {
   readonly mapFactor: number;
   readonly startMoney: number;
   readonly bonuses: GameBonuses;
+  readonly mode: GameMode;
+  readonly difficulty: DifficultyConfig;
+  /** Numéro de la première vague de la partie (1, sauf dans une carrière). */
+  readonly firstWave: number;
 
   readonly enemies: Enemy[] = [];
   readonly towers: Tower[] = [];
@@ -197,6 +235,8 @@ export class Game {
   private readonly towerById = new Map<number, Tower>();
   private readonly enemyById = new Map<number, Enemy>();
   private readonly activeWaves: ActiveWave[] = [];
+  private _endless = false;
+  private readonly unlocked: Set<string>;
   private events: GameEvent[] = [];
   private nextId = 1;
   private spawnCount = 0;
@@ -217,11 +257,15 @@ export class Game {
     this.map = map;
     this.config = config;
     this.paths = map.paths.map((p) => new PreparedPath(p.points));
-    this.totalWaves = config.waves.total;
-    this.baseMaxHp = config.base.hp;
-    this._baseHp = config.base.hp;
+    this.mode = options.mode ?? 'classic';
+    this.difficulty = options.difficulty ?? config.difficulties[0]!;
+    this.firstWave = options.firstWave ?? 1;
+    this._wavesLaunched = this.firstWave - 1;
+    this.totalWaves = options.lastWave ?? config.waves.total;
     this.mapFactor = options.mapFactor ?? mapFactor(map.paths, config.mapScaling);
     this.bonuses = options.bonuses ?? NO_BONUSES;
+    this.baseMaxHp = config.base.hp + this.bonuses.baseHp;
+    this._baseHp = this.baseMaxHp;
     this.startMoney = options.startMoney ?? scaledStartMoney(config, this.mapFactor) + this.bonuses.startMoney;
     this._freeTowers = this.bonuses.freeTowers;
     this._money = this.startMoney;
@@ -230,6 +274,8 @@ export class Game {
     for (const e of config.enemies) this.enemyConfigs.set(e.id, e);
     for (const t of config.towers) this.towerConfigs.set(t.id, t);
     for (const s of map.slots) this.slotsById.set(s.id, s);
+    this.unlocked = new Set(options.unlocked ?? config.towers.map((t) => t.id));
+    if (options.carried) this.placeCarried(options.carried);
   }
 
   // --- Lecture de l'état -------------------------------------------------
@@ -268,6 +314,15 @@ export class Game {
   get time(): number {
     return this._time;
   }
+  /** Partie prolongée après la victoire, jusqu'à la chute de la base. */
+  get endless(): boolean {
+    return this._endless;
+  }
+  /** Reste-t-il des vagues à lancer ? */
+  private get hasMoreWaves(): boolean {
+    return this._endless || this._wavesLaunched < this.totalWaves;
+  }
+
   get isOver(): boolean {
     return this._phase !== 'running';
   }
@@ -349,31 +404,110 @@ export class Game {
     if (this.towerBySlot.has(slotId)) return 'occupied';
     const config = this.towerConfigs.get(towerId);
     if (!config) return 'unknown-tower';
+    if (!this.unlocked.has(towerId)) return 'locked';
     const cost = this.costOf(towerId);
     if (!canAfford(this._money, cost)) return 'insufficient-funds';
 
     this._money -= cost;
     if (cost === 0) this._freeTowers--;
+    const tower = this.addTower({ id: this.nextId++, config, slot, level: 0, invested: cost, cooldown: 0, angle: -Math.PI / 2 });
+    this.refreshBoosts();
+    this.events.push({ type: 'towerPlaced', towerId: tower.id, slotId, towerType: config.id });
+    return 'ok';
+  }
+
+  private addTower(t: { id: number; config: TowerConfig; slot: TowerSlot; level: number; invested: number; cooldown: number; angle: number }): Tower {
+    const { config, slot } = t;
     const bonus = heightBonus(slot, this.config.heightBonus);
     const tower: Tower = {
-      id: this.nextId++,
+      id: t.id,
       config,
-      slotId,
+      slotId: slot.id,
       x: slot.x,
       y: slot.y,
-      level: 0,
-      invested: cost,
+      level: t.level,
+      invested: t.invested,
       heightBonus: bonus,
-      ...towerStats(config, 0, bonus, this.bonuses),
-      cooldown: 0,
-      angle: -Math.PI / 2,
+      ...towerStats(config, t.level, bonus, this.bonuses),
+      boosted: 0,
+      cooldown: t.cooldown,
+      angle: t.angle,
       targetId: null,
     };
     this.towers.push(tower);
-    this.towerBySlot.set(slotId, tower);
+    this.towerBySlot.set(slot.id, tower);
     this.towerById.set(tower.id, tower);
-    this.events.push({ type: 'towerPlaced', towerId: tower.id, slotId, towerType: config.id });
-    return 'ok';
+    return tower;
+  }
+
+  /** Renfort des relais : le meilleur à portée, sans cumul (après une pose, une amélioration ou une vente). */
+  private refreshBoosts(): void {
+    const relays = this.towers.filter((t) => t.config.attack === 'support');
+    for (const tower of this.towers) {
+      let best = 0;
+      if (tower.config.attack !== 'support' && tower.config.damage > 0) {
+        for (const r of relays) {
+          if (r.boost > best && Math.hypot(r.x - tower.x, r.y - tower.y) <= r.range) best = r.boost;
+        }
+      }
+      if (best === tower.boosted) continue;
+      tower.boosted = best;
+      tower.damage = towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses).damage * (1 + best);
+    }
+  }
+
+  /**
+   * Remet en place les dispositifs d'une carte plus petite du même quartier.
+   * Un dispositif dont l'emplacement n'existe plus est remboursé en entier.
+   */
+  private placeCarried(carried: readonly CarriedTower[]): void {
+    const roofs = new Map(this.map.slots.filter((s) => s.buildingId !== null).map((s) => [s.buildingId, s]));
+    const pads = this.map.slots.filter((s) => s.buildingId === null);
+    for (const c of carried) {
+      const config = this.towerConfigs.get(c.type);
+      const slot = c.buildingId !== null ? roofs.get(c.buildingId) : pads.find((s) => Math.hypot(s.x - c.x, s.y - c.y) < 1);
+      if (config && slot && !this.towerBySlot.has(slot.id)) {
+        this.addTower({ id: this.nextId++, config, slot, level: c.level, invested: c.invested, cooldown: 0, angle: -Math.PI / 2 });
+      } else this._money += c.invested;
+    }
+    this.refreshBoosts();
+  }
+
+  /** Dispositifs en place, à remettre sur la carte de l'étape suivante. */
+  carryTowers(): CarriedTower[] {
+    return this.towers.map((t) => ({
+      type: t.config.id,
+      level: t.level,
+      invested: t.invested,
+      buildingId: this.slotsById.get(t.slotId)?.buildingId ?? null,
+      x: t.x,
+      y: t.y,
+    }));
+  }
+
+  isUnlocked(towerId: string): boolean {
+    return this.unlocked.has(towerId);
+  }
+
+  /** Dispositif débloqué en cours de partie : utilisable tout de suite. */
+  unlock(towerId: string): void {
+    this.unlocked.add(towerId);
+  }
+
+  /** Mode test : toutes les vagues sont passées ; la victoire arrive au pas suivant. */
+  skipToVictory(): void {
+    this._wavesLaunched = this._wavesCleared = this.totalWaves;
+    this.activeWaves.length = 0;
+    this.enemies.length = 0;
+  }
+
+  /** Après la victoire : la partie continue sans fin, jusqu'à la chute de la base. */
+  continueEndless(): boolean {
+    if (this._phase !== 'victory' || this._endless) return false;
+    this._endless = true;
+    this._phase = 'running';
+    this._countdown = this.config.waves.breakSeconds;
+    return true;
   }
 
   upgradeTower(towerId: number): UpgradeTowerResult {
@@ -386,7 +520,8 @@ export class Game {
     this._money -= cost;
     tower.level++;
     tower.invested += cost;
-    Object.assign(tower, towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses));
+    Object.assign(tower, towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses), { boosted: 0 });
+    this.refreshBoosts();
     this.events.push({ type: 'towerUpgraded', towerId, level: tower.level, cost });
     return 'ok';
   }
@@ -401,6 +536,7 @@ export class Game {
     this.towers.splice(this.towers.indexOf(tower), 1);
     this.towerBySlot.delete(tower.slotId);
     this.towerById.delete(tower.id);
+    this.refreshBoosts();
     this.events.push({ type: 'towerSold', towerId, slotId: tower.slotId, refund, x: tower.x, y: tower.y });
     return refund;
   }
@@ -426,7 +562,7 @@ export class Game {
     return (
       this._phase === 'running' &&
       this.isCalm &&
-      this._wavesLaunched < this.totalWaves &&
+      this.hasMoreWaves &&
       (this._boostedWave === null || this._boostedWave <= this._wavesLaunched)
     );
   }
@@ -458,7 +594,7 @@ export class Game {
     return (
       this._phase === 'running' &&
       this.isCalm &&
-      this._wavesLaunched < this.totalWaves &&
+      this.hasMoreWaves &&
       (this._lastSupplyWave === null || this._wavesLaunched - this._lastSupplyWave >= this.config.ads.supplyEvery)
     );
   }
@@ -494,7 +630,7 @@ export class Game {
     return (
       this._phase === 'running' &&
       this._countdown !== null &&
-      this._wavesLaunched < this.totalWaves
+      this.hasMoreWaves
     );
   }
 
@@ -532,6 +668,12 @@ export class Game {
       lastSupplyWave: this._lastSupplyWave,
       repairs: this._repairs,
       damageTaken: this._damageTaken,
+      mode: this.mode,
+      difficulty: this.difficulty.id,
+      firstWave: this.firstWave,
+      lastWave: this.totalWaves,
+      endless: this._endless,
+      baseMaxHp: this.baseMaxHp,
       towers: this.towers.map((t) => ({
         id: t.id,
         type: t.config.id,
@@ -561,7 +703,7 @@ export class Game {
   }
 
   /** Reprend une partie sauvegardée sur la même carte. */
-  static restore(map: GameMap, config: GameConfig, snap: GameSnapshot, bonuses?: GameBonuses): Game {
+  static restore(map: GameMap, config: GameConfig, snap: GameSnapshot, bonuses?: GameBonuses, unlocked?: readonly string[]): Game {
     if (snap.version !== 2 || snap.mapId !== map.id || snap.mapSignature !== mapSignature(map)) {
       throw new Error('sauvegarde incompatible');
     }
@@ -569,7 +711,13 @@ export class Game {
       mapFactor: snap.mapFactor,
       startMoney: snap.startMoney,
       ...(bonuses ? { bonuses } : {}),
+      ...(unlocked ? { unlocked } : {}),
+      mode: snap.mode ?? 'classic',
+      difficulty: config.difficulties.find((d) => d.id === snap.difficulty) ?? config.difficulties[0]!,
+      firstWave: snap.firstWave ?? 1,
+      lastWave: snap.lastWave ?? config.waves.total,
     });
+    game._endless = snap.endless ?? false;
     game._phase = snap.phase;
     game._money = snap.money;
     game._baseHp = snap.baseHp;
@@ -592,25 +740,9 @@ export class Game {
       const tc = game.towerConfigs.get(t.type);
       const slot = game.slotsById.get(t.slotId);
       if (!tc || !slot) continue;
-      const bonus = heightBonus(slot, config.heightBonus);
-      const tower: Tower = {
-        id: t.id,
-        config: tc,
-        slotId: t.slotId,
-        x: slot.x,
-        y: slot.y,
-        level: t.level,
-        invested: t.invested,
-        heightBonus: bonus,
-        ...towerStats(tc, t.level, bonus, game.bonuses),
-        cooldown: t.cooldown,
-        angle: t.angle,
-        targetId: null,
-      };
-      game.towers.push(tower);
-      game.towerBySlot.set(t.slotId, tower);
-      game.towerById.set(t.id, tower);
+      game.addTower({ id: t.id, config: tc, slot, level: t.level, invested: t.invested, cooldown: t.cooldown, angle: t.angle });
     }
+    game.refreshBoosts();
     for (const e of snap.enemies) {
       const ec = game.enemyConfigs.get(e.type);
       if (!ec || e.pathIndex >= game.paths.length) continue;
@@ -647,7 +779,7 @@ export class Game {
 
     if (
       this._phase === 'running' &&
-      this._wavesLaunched >= this.totalWaves &&
+      !this.hasMoreWaves &&
       this.activeWaves.length === 0
     ) {
       this._score += victoryScore(this._baseHp, this.config.score);
@@ -665,13 +797,13 @@ export class Game {
   /** Vague de fin de série terminée : pause avant la suivante. */
   private startBreak(): void {
     if (this._phase !== 'running' || this._countdown !== null || !this.isCalm) return;
-    if (this._wavesLaunched === 0 || this._wavesLaunched >= this.totalWaves) return;
+    if (this._wavesLaunched < this.firstWave || !this.hasMoreWaves) return;
     this._countdown = this.config.waves.breakSeconds;
     this.events.push({ type: 'breakStarted', wave: this._wavesLaunched, seconds: this._countdown });
   }
 
   private launchNextWave(called = false): void {
-    if (this._wavesLaunched >= this.totalWaves) {
+    if (!this.hasMoreWaves) {
       this._countdown = null;
       return;
     }
@@ -683,7 +815,7 @@ export class Game {
       nextIndex: 0,
       spawnTimer: 0,
       spawnInterval: plan.spawnInterval,
-      hpMultiplier: plan.hpMultiplier,
+      hpMultiplier: plan.hpMultiplier * this.difficulty.hp,
       pending: plan.enemies.length,
     });
     this._countdown = null;
@@ -709,7 +841,7 @@ export class Game {
       if (
         wave.nextIndex >= wave.queue.length &&
         wave.number === this._wavesLaunched &&
-        this._wavesLaunched < this.totalWaves &&
+        this.hasMoreWaves &&
         this._countdown === null &&
         !this.hasBreakAfter(wave.number)
       ) {
@@ -782,7 +914,7 @@ export class Game {
       if (!enemy.alive) continue;
       enemy.prevX = enemy.x;
       enemy.prevY = enemy.y;
-      enemy.distance += enemy.config.speed * (1 - enemy.slow) * dt;
+      enemy.distance += enemy.config.speed * this.difficulty.speed * (1 - enemy.slow) * dt;
       const path = this.paths[enemy.pathIndex]!;
       if (enemy.distance >= path.length) {
         this.enemyReachedBase(enemy);
@@ -809,7 +941,7 @@ export class Game {
 
   private updateTowers(dt: number): void {
     for (const tower of this.towers) {
-      if (tower.config.attack === 'field') continue;
+      if (tower.config.attack === 'field' || tower.config.attack === 'support') continue;
       tower.cooldown -= dt;
       const target = selectTarget(tower.x, tower.y, tower.range, this.enemies);
       tower.targetId = target ? target.id : null;
@@ -820,6 +952,7 @@ export class Game {
       tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
       if (tower.cooldown > 0) continue;
       if (tower.config.attack === 'beam') this.fireBeam(tower, target);
+      else if (tower.config.attack === 'chain') this.fireChain(tower, target);
       else this.fire(tower, target);
       tower.cooldown = Math.max(0, tower.cooldown + tower.fireInterval);
     }
@@ -837,6 +970,42 @@ export class Game {
       toY: target.y,
     });
     this.damageEnemy(target, tower.damage);
+  }
+
+  /** Décharge de l'ioniseur : la cible, puis de proche en proche, de plus en plus faible. */
+  private fireChain(tower: Tower, target: Enemy): void {
+    const { jumps, range, falloff } = tower.config.chain!;
+    const hit = new Set<number>();
+    let from: { x: number; y: number } = tower;
+    let next: Enemy | null = target;
+    let damage = tower.damage;
+    for (let i = 0; i <= jumps && next; i++) {
+      const enemy: Enemy = next;
+      const { x, y } = enemy;
+      hit.add(enemy.id);
+      this.events.push({
+        type: 'beam',
+        towerId: tower.id,
+        towerType: tower.config.id,
+        fromX: from.x,
+        fromY: from.y,
+        toX: x,
+        toY: y,
+        ...(i > 0 ? { jump: true } : {}),
+      });
+      this.damageEnemy(enemy, damage);
+      damage *= falloff;
+      from = { x, y };
+      next = null;
+      let nearest = range;
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (e.alive && !hit.has(e.id) && d <= nearest) {
+          nearest = d;
+          next = e;
+        }
+      }
+    }
   }
 
   private fire(tower: Tower, target: Enemy): void {

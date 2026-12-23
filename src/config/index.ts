@@ -93,9 +93,11 @@ export interface EnemyConfig {
  * Mode d'action d'une tourelle :
  * - `projectile` : projectile à tête chercheuse (dégâts de zone si splashRadius > 0) ;
  * - `beam` : rayon instantané sur une cible ;
- * - `field` : champ permanent qui ralentit les virus à portée.
+ * - `field` : champ permanent qui ralentit les virus à portée ;
+ * - `chain` : décharge instantanée qui saute de virus en virus ;
+ * - `support` : ne tire pas, renforce les dégâts des dispositifs à portée.
  */
-export type TowerAttack = 'projectile' | 'beam' | 'field';
+export type TowerAttack = 'projectile' | 'beam' | 'field' | 'chain' | 'support';
 
 /** Gain par niveau d'amélioration (proportion de la valeur de base, ou points pour slow). */
 export interface TowerPerLevel {
@@ -105,6 +107,14 @@ export interface TowerPerLevel {
   fireRate: number;
   /** Ralentissement ajouté par niveau (0,05 = 5 points de plus). */
   slow: number;
+  /** Renfort ajouté par niveau (`support`). */
+  boost?: number;
+}
+
+/** Condition à remplir une fois pour toutes : le compteur `stat` atteint `goal`. */
+export interface UnlockConfig {
+  stat: StatId;
+  goal: number;
 }
 
 export interface TowerConfig {
@@ -123,7 +133,53 @@ export interface TowerConfig {
   splashRadius: number;
   /** Ralentissement des virus dans le champ (0,4 = 40 % plus lents). */
   slow: number;
+  /** `chain` : nombre de sauts après la cible, distance maximale d'un saut (m), part des dégâts gardée à chaque saut. */
+  chain?: { jumps: number; range: number; falloff: number };
+  /** `support` : dégâts ajoutés aux dispositifs à portée (0,2 = +20 %) ; seul le meilleur relais compte. */
+  boost?: number;
+  /** Condition de déblocage ; absente = disponible dès la première partie. */
+  unlock?: UnlockConfig;
   perLevel: TowerPerLevel;
+}
+
+/** Niveau de difficulté d'une carte. */
+export interface DifficultyConfig {
+  id: string;
+  /** Multiplicateurs des PV et de la vitesse des virus. */
+  hp: number;
+  speed: number;
+  /** Multiplicateur des gemmes gagnées en fin de partie. */
+  gems: number;
+  /** Gemmes offertes pour chaque nouvelle étoile de cette difficulté. */
+  starGems: number;
+}
+
+export interface CareerStageConfig {
+  /** Rayon du quartier (m), comme places.radii. */
+  radius: number;
+  /** Nombre de vagues de l'étape ; la numérotation continue d'une étape à l'autre. */
+  waves: number;
+  /** Gemmes offertes à la première réussite. */
+  gems: number;
+  /** Crédits ajoutés au début de l'étape (aux crédits gardés de l'étape précédente). */
+  money: number;
+  /** Crédits de renfort par échec sur cette étape, au plus career.retryMax fois. */
+  retryMoney: number;
+}
+
+/** Mode Carrière : le même quartier, de plus en plus grand. */
+export interface CareerConfig {
+  stages: CareerStageConfig[];
+  /** Croissance des PV par vague (remplace waves.hpGrowth : la numérotation va plus loin). */
+  hpGrowth: number;
+  /** Échecs pris en compte au plus pour le renfort (stages[].retryMoney). */
+  retryMax: number;
+  /** Longueur moyenne minimale des itinéraires (m) : les premières cartes sont petites. */
+  minRouteLength: number;
+  /** Étapes jouables au minimum pour ouvrir une carrière. */
+  minStages: number;
+  /** Carrières gardées sur l'appareil. */
+  maxSaved: number;
 }
 
 export interface UpgradesConfig {
@@ -307,6 +363,8 @@ export const STAT_IDS = [
   'games',
   'victories',
   'places',
+  'stars',
+  'careerStages',
 ] as const;
 export type StatId = (typeof STAT_IDS)[number];
 
@@ -328,6 +386,11 @@ export interface GameConfig {
   waves: WavesConfig;
   enemies: EnemyConfig[];
   towers: TowerConfig[];
+  /** Difficultés, de la plus facile à la plus dure ; chacune s'ouvre en gagnant la précédente sur la même carte. */
+  difficulties: DifficultyConfig[];
+  /** Vagues à terminer pour chaque étoile (la dernière = victoire). */
+  starWaves: number[];
+  career: CareerConfig;
   upgrades: UpgradesConfig;
   heightBonus: HeightBonusConfig;
   mapRules: MapRulesConfig;
@@ -423,14 +486,51 @@ export function validateConfig(config: GameConfig): string[] {
     if (t.attack === 'field') {
       positive(t.slow, `towers.${t.id}.slow`);
       ratio(t.slow + t.perLevel.slow * config.upgrades.maxLevel, `towers.${t.id}.slow au niveau maximal`);
-    } else if (t.attack === 'projectile' || t.attack === 'beam') {
+    } else if (t.attack === 'support') {
+      positive(t.boost ?? 0, `towers.${t.id}.boost`);
+    } else if (t.attack === 'projectile' || t.attack === 'beam' || t.attack === 'chain') {
       positive(t.damage, `towers.${t.id}.damage`);
       positive(t.fireInterval, `towers.${t.id}.fireInterval`);
       if (t.attack === 'projectile') positive(t.projectileSpeed, `towers.${t.id}.projectileSpeed`);
+      if (t.attack === 'chain') {
+        positive(t.chain?.jumps ?? 0, `towers.${t.id}.chain.jumps`);
+        positive(t.chain?.range ?? 0, `towers.${t.id}.chain.range`);
+        ratio(t.chain?.falloff ?? 0, `towers.${t.id}.chain.falloff`);
+      }
     } else {
       errors.push(`towers.${t.id}.attack inconnu`);
     }
+    if (t.unlock) {
+      if (!STAT_IDS.includes(t.unlock.stat)) errors.push(`towers.${t.id}.unlock : compteur inconnu ${t.unlock.stat}`);
+      positive(t.unlock.goal, `towers.${t.id}.unlock.goal`);
+    }
   }
+  if (config.towers.every((t) => t.unlock)) errors.push('towers : aucun dispositif disponible au départ');
+
+  if (config.difficulties.length === 0) errors.push('difficulties est vide');
+  for (const d of config.difficulties) {
+    positive(d.hp, `difficulties.${d.id}.hp`);
+    positive(d.speed, `difficulties.${d.id}.speed`);
+    positive(d.gems, `difficulties.${d.id}.gems`);
+    nonNegative(d.starGems, `difficulties.${d.id}.starGems`);
+  }
+  if (config.starWaves[config.starWaves.length - 1] !== w.total) errors.push('starWaves : la dernière étoile doit être la victoire');
+  if (config.starWaves.some((v, i) => v <= (config.starWaves[i - 1] ?? 0))) errors.push('starWaves doit être croissant');
+
+  const c = config.career;
+  c.stages.forEach((stage, i) => {
+    positive(stage.waves, `career.stages[${i}].waves`);
+    nonNegative(stage.gems, `career.stages[${i}].gems`);
+    nonNegative(stage.money, `career.stages[${i}].money`);
+    nonNegative(stage.retryMoney, `career.stages[${i}].retryMoney`);
+    if (!(stage.radius > (c.stages[i - 1]?.radius ?? 0))) errors.push(`career.stages[${i}].radius doit être croissant`);
+  });
+  positive(c.hpGrowth, 'career.hpGrowth');
+  nonNegative(c.retryMax, 'career.retryMax');
+  positive(c.minRouteLength, 'career.minRouteLength');
+  positive(c.minStages, 'career.minStages');
+  if (c.minStages > c.stages.length) errors.push('career.minStages doit être <= au nombre d\'étapes');
+  positive(c.maxSaved, 'career.maxSaved');
   positive(config.upgrades.costGrowth, 'upgrades.costGrowth');
   nonNegative(config.upgrades.maxLevel, 'upgrades.maxLevel');
   nonNegative(config.heightBonus.rangePerMeter, 'heightBonus.rangePerMeter');

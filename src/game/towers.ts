@@ -9,6 +9,8 @@ export interface TowerStats {
   damage: number;
   fireInterval: number;
   slow: number;
+  /** Renfort donné aux dispositifs voisins (`support`), sinon 0. */
+  boost: number;
 }
 
 /** Bonus de portée d'un emplacement : seulement sur un toit, selon sa hauteur, plafonné. */
@@ -34,6 +36,7 @@ export function towerStats(
     damage: config.damage * (1 + p.damage * level) * boost.damage,
     fireInterval: config.fireInterval / (1 + p.fireRate * level),
     slow: Math.min(1, config.slow + p.slow * level),
+    boost: (config.boost ?? 0) + (p.boost ?? 0) * level,
   };
 }
 

@@ -35,13 +35,10 @@ export interface CityStyle {
   };
 }
 
-const pick = (rng: Rng, [min, max]: Range) => rng.range(min, max);
+/** Taille des cases des index spatiaux de la construction (m). */
+const GRID_CELL = 40;
 
-function streetClear(poly: readonly Vec2[], streets: readonly Street[], sidewalk: number): boolean {
-  return streets.every(
-    (s) => polylineToPolygonDistance(s.points, poly) >= s.width / 2 + sidewalk - 0.01,
-  );
-}
+const pick = (rng: Rng, [min, max]: Range) => rng.range(min, max);
 
 /** Bâtiments posés lot après lot de chaque côté de chaque rue, sans chevauchement. */
 export function generateBuildings(
@@ -53,6 +50,18 @@ export function generateBuildings(
 ): Building[] {
   const buildings: Building[] = [];
   const margin = 15;
+  // Index spatiaux : mêmes tests qu'en parcourant tout, seulement sur les voisins.
+  const streetGrid = new SpatialGrid<{ line: Vec2[]; clear: number }>(GRID_CELL);
+  let maxClear = 0;
+  for (const s of streets) {
+    const clear = s.width / 2 + style.sidewalk - 0.01;
+    maxClear = Math.max(maxClear, clear);
+    for (let i = 1; i < s.points.length; i++) {
+      const line = [s.points[i - 1]!, s.points[i]!];
+      streetGrid.insertPoints({ line, clear }, line);
+    }
+  }
+  const buildingGrid = new SpatialGrid<Building>(GRID_CELL);
   const inBounds = (p: Vec2) =>
     p.x > bounds.minX - margin && p.x < bounds.maxX + margin && p.y > bounds.minY - margin && p.y < bounds.maxY + margin;
 
@@ -81,16 +90,19 @@ export function generateBuildings(
           };
           if (!inBounds(center)) continue;
           const footprint = orientedRect(center, u, width / 2, depth / 2);
-          if (!streetClear(footprint, streets, style.sidewalk)) continue;
+          const reach = Math.hypot(width, depth) / 2;
+          if (streetGrid.some(center, reach + maxClear, (s) => polylineToPolygonDistance(s.line, footprint) < s.clear)) continue;
           if (areas.some((area) => convexOverlap(footprint, area.polygon, 2))) continue;
-          if (buildings.some((other) => convexOverlap(footprint, other.footprint, style.gap))) continue;
-          buildings.push({
+          if (buildingGrid.some(center, reach + style.gap * 2, (other) => convexOverlap(footprint, other.footprint, style.gap))) continue;
+          const building: Building = {
             id: buildings.length + 1,
             footprint,
             height: pick(rng, spec.height),
             roof: !apartment && rng.next() < style.house.gableChance ? 'gable' : 'flat',
             palette: Math.floor(rng.next() * style.paletteCount),
-          });
+          };
+          buildings.push(building);
+          buildingGrid.insertPoints(building, footprint);
         }
       }
     }
@@ -148,6 +160,8 @@ export function generateTrees(
   const buildingGrid = new SpatialGrid<Building>(CELL);
   for (const b of buildings) buildingGrid.insertPoints(b, b.footprint);
   const treeGrid = new SpatialGrid<Tree>(CELL);
+  const slotGrid = new SpatialGrid<TowerSlot>(CELL);
+  for (const s of slots) slotGrid.insert(s, s.x, s.y, s.x, s.y);
 
   const tryPlace = (p: Vec2, spacing: number) => {
     const radius = pick(rng, cfg.radius);
@@ -156,7 +170,7 @@ export function generateTrees(
     if (buildingGrid.some(p, radius * 0.7, (b) => distanceToPolygon(p, b.footprint) < radius * 0.7)) return;
     // Les plans d'eau gardent une rive dégagée (allée du parc).
     if (blocked.some((a) => distanceToPolygon(p, a.polygon) < radius + (a.kind === 'water' ? 6 : 0))) return;
-    if (slots.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < 7)) return;
+    if (slotGrid.some(p, 7, (s) => Math.hypot(s.x - p.x, s.y - p.y) < 7)) return;
     if (treeGrid.some(p, spacing, (t) => Math.hypot(t.x - p.x, t.y - p.y) < spacing)) return;
     const tree = { x: p.x, y: p.y, radius, palette: Math.floor(rng.next() * cfg.paletteCount) };
     trees.push(tree);

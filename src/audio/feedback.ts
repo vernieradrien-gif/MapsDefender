@@ -4,7 +4,7 @@ import type { GameEvent } from '../game/events';
 // fichier à télécharger, aucune licence. Doux et courts, limités en fréquence.
 // Rien d'important ne passe seulement par le son : tout a aussi un retour visuel.
 
-type SoundName = 'place' | 'upgrade' | 'sell' | 'spray' | 'laser' | 'cloud' | 'pop' | 'wave' | 'boss' | 'clear' | 'hit' | 'win' | 'lose' | 'achievement' | 'reward';
+type SoundName = 'place' | 'upgrade' | 'sell' | 'spray' | 'laser' | 'cloud' | 'spark' | 'pop' | 'wave' | 'boss' | 'clear' | 'hit' | 'win' | 'lose' | 'achievement' | 'reward';
 
 interface Note {
   /** Fréquence de départ et de fin (Hz). */
@@ -27,6 +27,7 @@ const SOUNDS: Record<SoundName, { notes: Note[]; minGapMs: number }> = {
   spray: { notes: [{ from: 1500, to: 900, duration: 0.04, gain: 0.018 }], minGapMs: 120 },
   laser: { notes: [{ from: 1250, to: 420, duration: 0.14, gain: 0.035, wave: 'sawtooth' }], minGapMs: 160 },
   cloud: { notes: [{ from: 190, to: 80, duration: 0.2, gain: 0.09 }], minGapMs: 160 },
+  spark: { notes: [{ from: 900, to: 1700, duration: 0.07, gain: 0.03, wave: 'square' }], minGapMs: 180 },
   pop: { notes: [{ from: 620, to: 980, duration: 0.07, gain: 0.05 }], minGapMs: 80 },
   wave: { notes: melody([392, 523], 0.12, 0.13), minGapMs: 200 },
   boss: { notes: melody([196, 185, 147], 0.2, 0.2), minGapMs: 200 },
@@ -38,7 +39,7 @@ const SOUNDS: Record<SoundName, { notes: Note[]; minGapMs: number }> = {
   reward: { notes: melody([784, 1047], 0.09, 0.15), minGapMs: 200 },
 };
 
-const SHOTS: Record<string, SoundName> = { pulverisateur: 'spray', diffuseur: 'cloud', laser: 'laser' };
+const SHOTS: Record<string, SoundName> = { pulverisateur: 'spray', diffuseur: 'cloud', laser: 'laser', ioniseur: 'spark' };
 
 export class Feedback {
   sound = true;
@@ -95,6 +96,7 @@ export class Feedback {
       switch (e.type) {
         case 'shot':
         case 'beam': {
+          if (e.type === 'beam' && e.jump) break;
           const name = SHOTS[e.towerType];
           if (name) this.play(name);
           break;

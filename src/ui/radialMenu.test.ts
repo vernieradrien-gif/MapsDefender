@@ -32,6 +32,22 @@ describe('menu radial', () => {
     }
   });
 
+  it('5 ou 6 dispositifs : deux rangées, dans l’écran, sans chevauchement', () => {
+    for (const center of [{ x: 200, y: 400 }, { x: 10, y: 70 }, { x: 385, y: 755 }]) {
+      for (const count of [5, 6]) {
+        const positions = radialPositions(center, count, { ...view, width: 360 });
+        expect(positions).toHaveLength(count);
+        for (const p of positions) {
+          expect(p.x - 40).toBeGreaterThanOrEqual(0);
+          expect(p.x + 40).toBeLessThanOrEqual(360);
+          expect(p.y - 36).toBeGreaterThanOrEqual(view.y);
+          expect(p.y + 66).toBeLessThanOrEqual(view.y + view.height);
+          for (const q of positions) if (q !== p) expect(Math.abs(p.x - q.x) >= 90 || Math.abs(p.y - q.y) >= 120).toBe(true);
+        }
+      }
+    }
+  });
+
   it('dispose les 4 tourelles en arc, sans chevauchement, dans l’écran et sans cacher l’emplacement', () => {
     // Boutons de 68 px, étiquettes de 80 px au plus.
     const insideArc = (p: { x: number; y: number }) =>

@@ -1,7 +1,11 @@
 import type { AchievementConfig } from '../config';
 import { formatNumber, t } from '../i18n';
 import { el, escapeHtml } from './dom';
-import { achievementIcon, icons, viruses } from './icons';
+import { achievementIcon, icons, towerIcon, viruses } from './icons';
+
+/** Étoiles pleines et vides. */
+export const starRow = (won: number, total: number) =>
+  `<span class="star-row" role="img" aria-label="${escapeHtml(t('home.starsOf', { won, total }))}">${Array.from({ length: total }, (_, i) => (i < won ? icons.star : icons.starEmpty)).join('')}</span>`;
 
 /** Écran superposé (accueil, pause, fin de partie). */
 export class Overlay {
@@ -72,6 +76,8 @@ export function armConfirm(node: HTMLButtonElement, confirmLabel: string, onConf
 }
 
 export class PauseScreen extends Overlay {
+  private readonly moveBase: HTMLButtonElement;
+
   constructor(
     parent: HTMLElement,
     onResume: () => void,
@@ -82,25 +88,42 @@ export class PauseScreen extends Overlay {
     super(parent, 'overlay-pause');
     const restart = this.button(t('pause.restart'), 'button-secondary button-wide', () => {});
     armConfirm(restart, t('pause.restartConfirm'), onRestart);
+    this.moveBase = this.button(t('pause.moveBase'), 'button-secondary button-wide', onMoveBase);
     this.panel.append(
       el('h2', 'title', escapeHtml(t('pause.title'))),
       this.button(t('pause.resume'), 'button-primary button-large button-wide', onResume),
       this.button(t('pause.home'), 'button-secondary button-wide', onHome),
       el('p', 'tagline small', escapeHtml(t('pause.saved'))),
       restart,
-      this.button(t('pause.moveBase'), 'button-secondary button-wide', onMoveBase),
+      this.moveBase,
     );
+  }
+
+  /** La base d'une carrière ne se déplace pas : les étapes suivantes en dépendent. */
+  setCanMoveBase(can: boolean): void {
+    this.moveBase.classList.toggle('hidden', !can);
   }
 }
 
 /** Succès détaillés sur l'écran de fin ; au-delà, « et n autres ». */
 const MAX_END_ACHIEVEMENTS = 2;
 
+/** Suite proposée : rejouer, continuer sans fin, étape suivante d'une carrière. */
+export type EndNext = 'replay' | 'endless' | 'nextStage' | 'retryStage' | 'career';
+
 export interface EndResult {
+  title: string;
+  subtitle: string;
+  /** Actions après la partie : la première est la principale. */
+  next: EndNext[];
+  /** Vague affichée (« 12/30 », « 34 »). */
+  waveText: string;
+  /** Étoiles de la partie sur cette carte et cette difficulté, ou null (carrière). */
+  stars: { won: number; total: number; difficulty: string } | null;
+  /** Dispositifs débloqués pendant la partie. */
+  towers: { id: string; name: string }[];
   victory: boolean;
   score: number;
-  wave: number;
-  totalWaves: number;
   kills: number;
   baseHp: number;
   /** Gemmes gagnées par cette partie (doublées si la pub a été regardée). */
@@ -119,7 +142,7 @@ export interface EndResult {
 }
 
 export interface EndHandlers {
-  onReplay(): void;
+  onNext(action: EndNext): void;
   onHome(): void;
   onRevive(): void;
   onDouble(): void;
@@ -143,9 +166,6 @@ export class EndScreen extends Overlay {
   showResult(r: EndResult): void {
     const row = (label: string, value: string | number) =>
       `<div class="end-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value))}</strong></div>`;
-    const subtitle = r.victory
-      ? t('end.victoryText', { total: r.totalWaves })
-      : t('end.defeatText', { wave: r.wave });
     // Les plus gros succès seulement : les boutons doivent rester visibles sans défiler.
     const ranked = [...r.achievements].sort((a, b) => b.config.gems - a.config.gems);
     const shown = ranked.length > MAX_END_ACHIEVEMENTS + 1 ? ranked.slice(0, MAX_END_ACHIEVEMENTS) : ranked;
@@ -154,14 +174,16 @@ export class EndScreen extends Overlay {
     this.root.classList.toggle('defeat', !r.victory);
     this.content.innerHTML =
       `<div class="mascots">${r.victory ? icons.base.replace('<svg', '<svg class="end-base"') : viruses.join('')}</div>` +
-      `<h2 class="title">${escapeHtml(t(r.victory ? 'end.victory' : 'end.defeat'))}</h2>` +
-      `<p class="tagline">${escapeHtml(subtitle)}</p>` +
+      `<h2 class="title">${escapeHtml(r.title)}</h2>` +
+      `<p class="tagline">${escapeHtml(r.subtitle)}</p>` +
+      (r.stars ? `<div class="end-stars">${starRow(r.stars.won, r.stars.total)}<small>${escapeHtml(r.stars.difficulty)}</small></div>` : '') +
       `<div class="end-score"><span>${escapeHtml(t('end.score'))}</span><strong>${formatNumber(r.score)}</strong>` +
       (r.newRecord ? `<em class="end-record">${escapeHtml(t('end.newRecord'))}</em>` : '') +
       '</div>' +
-      row(t('end.wave'), t('hud.waveValue', { current: r.wave, total: r.totalWaves })) +
+      row(t('end.wave'), r.waveText) +
       row(t('end.kills'), formatNumber(r.kills)) +
       (r.victory ? row(t('end.baseHp'), r.baseHp) : '') +
+      r.towers.map((tower) => `<div class="end-tower">${towerIcon(tower.id)}<span>${escapeHtml(t('towers.unlocked'))}</span><strong>${escapeHtml(tower.name)}</strong></div>`).join('') +
       `<div class="end-gems">${icons.gem}<strong>${escapeHtml(t('end.gems', { gems: r.gems }))}</strong></div>` +
       (r.achievements.length > 0
         ? `<ul class="end-achievements">${shown
@@ -172,8 +194,10 @@ export class EndScreen extends Overlay {
     this.actions.replaceChildren();
     if (r.canRevive) this.actions.append(this.adButton(t('end.revive', { hp: r.reviveHp }), 'button-primary button-large', h.onRevive));
     if (r.canDouble && r.gems > 0) this.actions.append(this.adButton(t('end.double', { factor: r.gemsFactor }), 'button-gold', h.onDouble));
-    this.actions.append(
-      this.button(t('end.replay'), r.canRevive ? 'button-secondary' : 'button-primary button-large', h.onReplay),
+    r.next.forEach((action, i) =>
+      this.actions.append(
+        this.button(t(`end.${action}`), i === 0 && !r.canRevive ? 'button-primary button-large' : 'button-secondary', () => h.onNext(action)),
+      ),
     );
     const links = el('div', 'menu-row');
     links.append(this.button(t('end.home'), 'button-secondary', h.onHome), this.button(t('end.share'), 'button-secondary', h.onShare));

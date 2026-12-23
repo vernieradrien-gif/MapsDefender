@@ -3,7 +3,7 @@ import { formatNumber, t } from '../i18n';
 import type { MapRecord } from '../storage/progress';
 import { el, escapeHtml } from './dom';
 import { icons, towerIcon, viruses } from './icons';
-import { armConfirm, Overlay } from './screens';
+import { armConfirm, Overlay, starRow } from './screens';
 
 // Écrans de menu (§ 5) : accueil, améliorations permanentes, paramètres, aide.
 
@@ -13,11 +13,28 @@ export interface MapChoice {
   /** Ligne d'information (lieu réel, démo). */
   detail: string;
   record: MapRecord | null;
+  /** Étoiles gagnées et à gagner (toutes difficultés). */
+  stars: { won: number; total: number };
+}
+
+export interface DifficultyChoice {
+  id: string;
+  name: string;
+  /** Étoiles gagnées à cette difficulté, sur `total`. */
+  stars: number;
+  total: number;
+  open: boolean;
 }
 
 export interface HomeInfo {
   maps: MapChoice[];
   selectedMapId: string;
+  difficulties: DifficultyChoice[];
+  difficulty: string;
+  /** Explication sous le choix (difficulté fermée, multiplicateur de gemmes). */
+  difficultyNote: string;
+  /** Carrière la plus récente en cours, ou null. */
+  career: { name: string; stage: number; total: number } | null;
   gems: number;
   /** Gemmes offertes contre une pub : nombre de fois restantes aujourd'hui. */
   daily: { gems: number; left: number };
@@ -37,6 +54,8 @@ export interface HomeHandlers {
   onSelectMap(id: string): void;
   /** Écran de choix d'un autre lieu (adresse, position). */
   onOtherPlace(): void;
+  onDifficulty(id: string): void;
+  onCareer(): void;
   onUpgrades(): void;
   onAchievements(): void;
   onDailyGems(): void;
@@ -67,7 +86,10 @@ export function mapList(maps: readonly MapChoice[], selectedId: string, onSelect
     const card = el(
       'button',
       `map-card${selected ? ' selected' : ''}`,
-      `<strong>${escapeHtml(map.name)}</strong>${map.detail ? `<span>${escapeHtml(map.detail)}</span>` : ''}<small>${escapeHtml(record)}</small>`,
+      `<strong>${escapeHtml(map.name)}</strong>${map.detail ? `<span>${escapeHtml(map.detail)}</span>` : ''}<small>${escapeHtml(record)}</small>` +
+        (map.stars.won > 0
+          ? `<span class="map-stars">${icons.star}${map.stars.won}/${map.stars.total}<span class="sr-only">${escapeHtml(t('home.stars'))}</span></span>`
+          : ''),
     );
     card.type = 'button';
     card.setAttribute('role', 'radio');
@@ -76,6 +98,23 @@ export function mapList(maps: readonly MapChoice[], selectedId: string, onSelect
     list.append(card);
   }
   return list;
+}
+
+/** Choix de la difficulté sur la carte choisie ; les difficultés fermées restent touchables pour dire comment les ouvrir. */
+function difficultyRow(info: HomeInfo, onPick: (id: string) => void): HTMLElement {
+  const row = el('div', 'radius-row difficulty-row');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', t('home.difficulty'));
+  for (const d of info.difficulties) {
+    const selected = d.id === info.difficulty;
+    const option = button(d.name, `radius-option${selected ? ' selected' : ''}${d.open ? '' : ' closed'}`, () => onPick(d.id), d.open ? '' : icons.lock);
+    if (d.open) option.insertAdjacentHTML('beforeend', starRow(d.stars, d.total));
+    option.setAttribute('role', 'radio');
+    option.setAttribute('aria-checked', String(selected));
+    option.setAttribute('aria-disabled', String(!d.open));
+    row.append(option);
+  }
+  return row;
 }
 
 export class HomeScreen extends Overlay {
@@ -112,7 +151,11 @@ export class HomeScreen extends Overlay {
     this.content.append(
       mapList(info.maps, info.selectedMapId, h.onSelectMap),
       button(t('home.otherPlace'), 'button-secondary button-place', h.onOtherPlace, icons.pin),
+      difficultyRow(info, h.onDifficulty),
+      el('p', 'difficulty-note', escapeHtml(info.difficultyNote)),
     );
+    const career = button(t('home.career'), 'button-secondary button-wide button-career', h.onCareer, icons.expand);
+    career.append(el('small', '', escapeHtml(info.career ? t('home.careerDetail', info.career) : t('home.careerIntro'))));
 
     if (info.debugMoney !== null) {
       this.content.append(el('p', 'debug-note', escapeHtml(t('start.debug', { money: info.debugMoney }))));
@@ -127,6 +170,7 @@ export class HomeScreen extends Overlay {
     } else {
       this.content.append(button(t('start.play'), 'button-primary button-large button-wide', h.onPlay, icons.play));
     }
+    this.content.append(career);
     const row = el('div', 'menu-row menu-row-icons');
     const { done, total } = info.achievements;
     row.append(
@@ -151,6 +195,30 @@ export interface UpgradeView {
   requires: string | null;
 }
 
+/** Dispositif à débloquer (ou déjà débloqué). */
+export interface TowerUnlockView {
+  id: string;
+  name: string;
+  role: string;
+  /** Condition et avancement ; null si le dispositif est disponible. */
+  goal: { text: string; value: number; goal: number } | null;
+}
+
+/** Carte d'un dispositif : son rôle, puis ce qu'il reste à faire pour l'avoir. */
+function towerUnlockCard(tower: TowerUnlockView): HTMLElement {
+  const g = tower.goal;
+  return el(
+    'div',
+    `upgrade-card tower-unlock${g ? ' locked' : ''}`,
+    `${towerIcon(tower.id)}<div class="upgrade-text"><strong>${escapeHtml(tower.name)}</strong><span>${escapeHtml(tower.role)}</span>` +
+      (g
+        ? `<small>${escapeHtml(g.text)}</small><span class="achievement-bar" aria-hidden="true"><i style="width:${Math.floor((g.value / g.goal) * 100)}%"></i></span>` +
+          `<small>${escapeHtml(t('achievements.progress', { value: g.value, goal: g.goal }))}</small>`
+        : `<span class="achievement-done">${escapeHtml(t('towers.available'))}</span>`) +
+      `</div>${g ? `<span class="tower-lock">${icons.lock}</span>` : icons.check}`,
+  );
+}
+
 export class UpgradesScreen extends Overlay {
   private readonly content: HTMLElement;
 
@@ -163,7 +231,7 @@ export class UpgradesScreen extends Overlay {
     this.panel.append(this.content);
   }
 
-  update(gems: number, upgrades: UpgradeView[]): void {
+  update(gems: number, upgrades: UpgradeView[], towers: TowerUnlockView[]): void {
     this.content.replaceChildren(
       el('div', 'home-header', gemsBadge(gems)),
       el('h2', 'title', escapeHtml(t('upgrades.title'))),
@@ -187,6 +255,11 @@ export class UpgradesScreen extends Overlay {
       card.append(buy);
       this.content.append(card);
     }
+    this.content.append(
+      el('h3', 'menu-subtitle', escapeHtml(t('towers.title'))),
+      el('p', 'tagline small', escapeHtml(t('towers.intro'))),
+      ...towers.map(towerUnlockCard),
+    );
     this.content.append(button(t('menu.back'), 'button-secondary menu-back', this.handlers.onBack));
   }
 }
@@ -310,6 +383,8 @@ export class HelpScreen extends Overlay {
           step(icons.entry, 'start.step2') +
           step(icons.base, 'start.step3') +
           step(icons.zoomIn, 'help.zoom') +
+          step(icons.star, 'help.stars') +
+          step(icons.expand, 'help.career') +
           step(icons.gem, 'help.gems'),
       ),
       el(

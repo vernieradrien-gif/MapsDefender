@@ -1,7 +1,7 @@
 {
   "name": "streetdefense",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Tower defense mobile joué sur les rues réelles (OpenStreetMap).",
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "import-map": "tsx scripts/import-osm.ts",
     "simulate": "tsx scripts/simulate.ts",
+    "simulate-career": "tsx scripts/simulate-career.ts",
     "captures": "npm run build && tsx scripts/captures.ts",
     "captures-store": "npm run build && tsx scripts/captures.ts --store",
     "release": "tsx scripts/release.ts",

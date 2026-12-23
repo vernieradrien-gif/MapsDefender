@@ -80,15 +80,18 @@ Adaptation à la carte : facteur = longueur moyenne des itinéraires / `referenc
 
 | Champ | Rôle |
 |---|---|
-| `id` | Identifiant (`pulverisateur`, `diffuseur`, `laser`, `purificateur`). Nom et rôle affichés : `tower.<id>.name` et `tower.<id>.role` dans `src/i18n/fr.json`. |
-| `attack` | `projectile` (projectile à tête chercheuse), `beam` (rayon instantané : Laser UV) ou `field` (champ ralentisseur permanent : Purificateur). |
-| `cost` | Prix en crédits (50, 100, 150, 75). |
+| `id` | Identifiant (`pulverisateur`, `diffuseur`, `laser`, `purificateur`, `ioniseur`, `relais`). Nom et rôle affichés : `tower.<id>.name` et `tower.<id>.role` dans `src/i18n/fr.json`. |
+| `attack` | `projectile` (projectile à tête chercheuse), `beam` (rayon instantané : Laser UV) `field` (champ ralentisseur permanent : Purificateur), `chain` (décharge qui saute de virus en virus : Ioniseur) ou `support` (renforce ses voisins : Relais). |
+| `cost` | Prix en crédits (50, 100, 150, 75, 125, 110). |
 | `range` | Portée (m) avant bonus de hauteur et améliorations. |
 | `damage` | Dégâts par tir (sur la cible, ou sur toute la zone si `splashRadius` > 0). Inutile pour un champ. |
 | `fireInterval` | Secondes entre deux tirs. Inutile pour un champ. |
 | `projectileSpeed` | Vitesse du projectile (m/s), pour `projectile`. |
 | `splashRadius` | Rayon du nuage (m) ; 0 = une seule cible. |
 | `slow` | Ralentissement dans le champ (0,4 = 40 % plus lent). Plusieurs champs ne se cumulent pas : le plus fort s'applique. |
+| `chain` | (`chain`) `jumps` sauts après la première cible (3), à `range` m au plus (28), en gardant `falloff` des dégâts à chaque saut (0,75). |
+| `boost` | (`support`) Dégâts en plus pour les dispositifs à portée (0,25 = +25 %). Plusieurs relais ne se cumulent pas : le plus fort s'applique. |
+| `unlock` | Condition pour obtenir le dispositif : statistique `stat` et valeur `goal`. Absent = disponible dès le début. |
 | `perLevel` | Gain par niveau d'amélioration : `damage` et `range` en proportion de la valeur de base (0,6 = +60 % par niveau), `fireRate` (l'intervalle entre deux tirs est divisé par 1 + `fireRate` × niveau), `slow` en points ajoutés (0,05 = 5 points). |
 
 ## `upgrades`
@@ -188,6 +191,34 @@ Effet selon l'`id` (les noms affichés sont dans `src/i18n/fr.json`, clés `upgr
 | `portee` | Portée × (1 + `effect`) (0,04 = +4 %). |
 | `credits` | `effect` crédits de plus au départ (après l'adaptation à la carte). |
 | `offert` | `effect` Pulvérisateur(s) que le joueur pose gratuitement (le prix revient à la normale ensuite). |
+
+| `solidite` | `effect` PV de plus pour la base (2). |
+
+## `difficulties` et `starWaves`
+
+Difficultés d'une carte, de la plus facile à la plus dure ; chacune s'ouvre en gagnant la précédente sur la même carte. Nom affiché : `difficulty.<id>`.
+
+| Champ | Rôle |
+|---|---|
+| `id` | Identifiant. **Ne jamais le changer** : les étoiles des joueurs y sont rattachées. |
+| `hp`, `speed` | Multiplicateurs des PV et de la vitesse des virus. |
+| `gems` | Multiplicateur des gemmes du score. |
+| `starGems` | Gemmes par nouvelle étoile. |
+
+`starWaves` : vagues à terminer pour chaque étoile (10, 20, 30). La dernière correspond à la victoire.
+
+## `career`
+
+Mode Carrière : le même lieu, de plus en plus grand (`src/geo/career.ts`, `src/game/career.ts`).
+
+| Champ | Rôle |
+|---|---|
+| `stages` | Étapes : `radius` (m), `waves` (vagues à tenir), `gems` (gemmes en plus à la réussite), `money` (crédits en plus au début de l'étape), `retryMoney` (renfort par échec). Le dernier rayon fixe la taille du téléchargement. |
+| `hpGrowth` | Remplace `waves.hpGrowth` (1,11) : les vagues se suivent sur toute la carrière. |
+| `retryMax` | Échecs comptés au plus pour le renfort (5). |
+| `minRouteLength` | Longueur moyenne minimale des itinéraires d'une étape (150 m) ; sinon elle est sautée. |
+| `minStages` | Étapes jouables au minimum (3) ; sinon un quartier imaginaire est proposé. |
+| `maxSaved` | Carrières gardées en même temps (3). |
 
 ## `ads`
 

@@ -1,6 +1,6 @@
 import type { Game, Projectile } from '../game/game';
 import type { Building, GameMap, TowerSlot, Vec2 } from '../game/types';
-import { distanceToPolyline } from '../game/path';
+import { distanceToSegment, uniqueSegments } from '../game/path';
 import { interiorPoint } from '../geo/geometry';
 import { Camera, type ViewRect } from './camera';
 import { buildingTopHeight, drawCity, entryScreen, liftPx, padTopPx } from './cityLayer';
@@ -43,12 +43,19 @@ export class Renderer {
   private view: ViewRect = { x: 0, y: 0, width: 1, height: 1 };
   /** Hauteur à l'écran (px) du haut de chaque support d'emplacement. */
   private slotLift = new Map<number, number>();
+  /** Hauteur (m) du support de chaque emplacement. */
+  private slotTop = new Map<number, number>();
   /** Emplacements dont le repère reste visible sans zoom (sélection espacée près des itinéraires, et socles). */
   private nearSlots = new Set<number>();
   /** Haut du bâtiment à protéger (monde) et sa hauteur (m), pour la jauge de PV. */
   private baseTop: { at: Vec2; height: number } = { at: { x: 0, y: 0 }, height: 0 };
   /** Caméra avec laquelle le calque du décor a été dessiné (pour l'agrandir pendant un geste). */
   private layerCamera = { scale: 1, offsetX: 0, offsetY: 0 };
+  /** Hauteur de la carte par rapport à la carte de référence (au moins 1). */
+  private mapSize = 1;
+  private readonly markers = new SlotMarkers();
+  /** Dézoom animé en cours (la carte vient de s'agrandir). */
+  private transition: { from: number; elapsed: number } | null = null;
   /** Le décor doit être redessiné net (après un zoom ou un déplacement). */
   private layerStale = false;
 
@@ -74,14 +81,29 @@ export class Renderer {
 
   setMap(map: GameMap): void {
     this.map = map;
+    this.transition = null;
+    // Grande carte : on peut zoomer davantage, pour retrouver la même taille de maisons.
+    this.mapSize = Math.max(1, (map.bounds.maxY - map.bounds.minY) / theme.camera.referenceHeight);
+    this.camera.maxZoom = theme.camera.maxZoom * this.mapSize;
+    // ... et les repères des toits libres s'espacent d'autant, pour rester lisibles à l'écran.
+    const spacing = theme.slotMarker.spacing * this.mapSize;
     // Les emplacements sont numérotés du plus proche d'un itinéraire au plus loin.
     const shown: TowerSlot[] = [];
+    const segments = uniqueSegments(map.paths);
     for (const s of map.slots) {
-      const near = s.kind === 'pad' || map.paths.some((p) => distanceToPolyline(s, p.points) <= theme.slotMarker.nearRoute);
-      const spaced = shown.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= theme.slotMarker.spacing);
-      if (near && (spaced || s.kind === 'pad')) shown.push(s);
+      const spaced = shown.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= spacing);
+      if (!spaced && (s.kind !== 'pad' || this.mapSize > 1)) continue;
+      if (s.kind === 'pad' || segments.some(([a, b]) => distanceToSegment(s, a, b) <= theme.slotMarker.nearRoute)) shown.push(s);
     }
     this.nearSlots = new Set(shown.map((s) => s.id));
+    const buildings = new Map(map.buildings.map((b) => [b.id, b]));
+    this.slotLift.clear();
+    this.slotTop = new Map(
+      map.slots.map((s) => {
+        const b = s.buildingId === null ? undefined : buildings.get(s.buildingId);
+        return [s.id, b ? buildingTopHeight(b) : s.elevation];
+      }),
+    );
     const building = map.buildings.find((b) => b.id === map.baseBuildingId);
     this.baseTop = building
       ? { at: interiorPoint(building.footprint), height: buildingTopHeight(building) }
@@ -106,6 +128,7 @@ export class Renderer {
 
   /** Zoome autour d'un point de l'écran (geste en cours : le décor est redessiné à la fin). */
   zoomAt(factor: number, x: number, y: number): boolean {
+    this.transition = null;
     const changed = this.camera.zoomAt(factor, x, y);
     if (changed) this.cameraMoved();
     return changed;
@@ -117,6 +140,7 @@ export class Renderer {
   }
 
   panBy(dx: number, dy: number): boolean {
+    this.transition = null;
     const changed = this.camera.panBy(dx, dy);
     if (changed) this.cameraMoved();
     return changed;
@@ -126,6 +150,32 @@ export class Renderer {
   resetView(): void {
     this.camera.reset();
     this.cameraMoved();
+  }
+
+  /** La carte vient de s'agrandir : on part de l'ancienne vue, puis on dézoome en douceur. */
+  growFrom(old: { minY: number; maxY: number }): void {
+    const bounds = this.map?.bounds;
+    if (!bounds) return;
+    this.transition = { from: (bounds.maxY - bounds.minY) / Math.max(1, old.maxY - old.minY), elapsed: 0 };
+    this.advanceTransition(0);
+  }
+
+  /** Avance l'animation de dézoom (secondes réelles). */
+  advanceTransition(seconds: number): void {
+    const t = this.transition;
+    if (!t) return;
+    // Pas plus de 50 ms à la fois : le chargement de la carte ne doit pas avaler l'animation.
+    t.elapsed += Math.min(seconds, 0.05);
+    const k = Math.min(1, t.elapsed / theme.camera.growSeconds);
+    const eased = k * k * (3 - 2 * k);
+    this.camera.centerAt(Math.pow(t.from, 1 - eased));
+    this.cameraMoved();
+    if (k >= 1) {
+      this.transition = null;
+      this.camera.reset();
+      this.cameraMoved();
+      this.redrawStatic();
+    }
   }
 
   get zoom(): number {
@@ -143,14 +193,9 @@ export class Renderer {
     if (!map) return;
     this.layerStale = true;
     this.unit = clamp(this.camera.scale / theme.referenceScale, theme.minUnit, theme.maxUnit);
-    const buildings = new Map(map.buildings.map((b) => [b.id, b]));
-    this.slotLift = new Map(
-      map.slots.map((s) => {
-        if (s.kind === 'pad') return [s.id, padTopPx(this.camera, s.elevation)];
-        const b = s.buildingId === null ? undefined : buildings.get(s.buildingId);
-        return [s.id, liftPx(this.camera, b ? buildingTopHeight(b) : s.elevation)];
-      }),
-    );
+    for (const s of map.slots) {
+      this.slotLift.set(s.id, s.kind === 'pad' ? padTopPx(this.camera, s.elevation) : liftPx(this.camera, this.slotTop.get(s.id)!));
+    }
   }
 
   private redrawStatic(): void {
@@ -210,22 +255,23 @@ export class Renderer {
     effects.drawGround(ctx, cam);
     this.drawSelectedRange(game, state);
 
-    const showAll = cam.zoom >= theme.slotMarker.allFromZoom;
+    const showAll = cam.zoom >= theme.slotMarker.allFromZoom * this.mapSize;
+    this.markers.prepare(u, this.dpr);
     for (const slot of game.map.slots) {
       const selected = slot.id === state.selectedSlotId;
-      if (game.towerAt(slot.id) || (!selected && !showAll && !this.nearSlots.has(slot.id))) continue;
+      if ((!selected && !showAll && !this.nearSlots.has(slot.id)) || game.towerAt(slot.id)) continue;
       const p = this.slotScreen(slot);
       if (p.x < -20 || p.y < -20 || p.x > this.width + 20 || p.y > this.height + 20) continue;
-      drawSlotMarker(ctx, p.x, p.y, u, time, selected);
+      if (selected) drawSlotMarker(ctx, p.x, p.y, u, 1.35, 2.4);
+      else this.markers.draw(ctx, p.x, p.y, time);
     }
     const hint = state.hintSlotId == null ? undefined : game.map.slots.find((s) => s.id === state.hintSlotId);
     if (hint) this.drawHint(this.slotScreen(hint), time);
 
-    const slotsById = new Map(game.map.slots.map((s) => [s.id, s]));
     const towers = [...game.towers].sort((a, b) => a.y - b.y);
     const towerTop = new Map<number, number>();
     for (const tower of towers) {
-      const slot = slotsById.get(tower.slotId);
+      const slot = game.slot(tower.slotId);
       const p = slot ? this.slotScreen(slot) : { x: cam.sx(tower.x), y: cam.sy(tower.y) };
       towerTop.set(tower.id, cam.sy(tower.y) - p.y + towerMuzzleHeight(tower.config.id) * u);
       drawTower(ctx, p.x, p.y, u, {
@@ -313,14 +359,16 @@ export class Renderer {
     }
   }
 
-  /** Champs actifs des purificateurs. */
+  /** Champs actifs des purificateurs, zones des relais. */
   private drawFields(game: Game): void {
     const ctx = this.ctx;
     for (const tower of game.towers) {
-      if (tower.config.attack !== 'field' || tower.targetId === null) continue;
+      const support = tower.config.attack === 'support';
+      if (!support && (tower.config.attack !== 'field' || tower.targetId === null)) continue;
       const r = tower.range * this.camera.scale;
-      ctx.fillStyle = theme.field.fill;
-      ctx.strokeStyle = theme.field.ring;
+      const colors = support ? theme.support : theme.field;
+      ctx.fillStyle = colors.fill;
+      ctx.strokeStyle = colors.ring;
       ctx.lineWidth = 1.5 * this.unit;
       ctx.beginPath();
       ctx.arc(this.camera.sx(tower.x), this.camera.sy(tower.y), r, 0, Math.PI * 2);
@@ -375,6 +423,38 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+}
+
+/**
+ * Repères des emplacements libres, dessinés d'avance à quelques tailles (ils
+ * battent doucement) : une grande carte en montre des centaines par image.
+ */
+class SlotMarkers {
+  private static readonly STEPS = 8;
+  private key = '';
+  private images: HTMLCanvasElement[] = [];
+  private half = 0;
+
+  prepare(u: number, dpr: number): void {
+    const key = `${u.toFixed(3)}|${dpr}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.half = Math.ceil(5.6 * u * 1.08 + 1.5 * u) + 1;
+    this.images = Array.from({ length: SlotMarkers.STEPS }, (_, i) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = Math.ceil(this.half * 2 * dpr);
+      const ctx = get2d(canvas);
+      ctx.scale(dpr, dpr);
+      drawSlotMarker(ctx, this.half, this.half, u, 0.92 + (0.16 * i) / (SlotMarkers.STEPS - 1), 1.5);
+      return canvas;
+    });
+  }
+
+  draw(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    const wave = 0.5 + 0.5 * Math.sin(time * 4 + x * 0.05);
+    const image = this.images[Math.round(wave * (SlotMarkers.STEPS - 1))]!;
+    ctx.drawImage(image, x - this.half, y - this.half, this.half * 2, this.half * 2);
   }
 }
 

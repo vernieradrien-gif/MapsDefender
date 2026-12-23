@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canShowInterstitial, dayOf } from '../ads/policy';
-import { defaultProgress, exportProgress, importProgress, migrateProgress, PROGRESS_VERSION, recordGame } from './progress';
+import { defaultProgress, exportProgress, importProgress, migrateProgress, PROGRESS_VERSION, recordGame, recordStars } from './progress';
 
 describe('progression enregistrée', () => {
   it('sans rien d’enregistré, part de zéro en reprenant la vitesse choisie au jalon 1', () => {
@@ -21,14 +21,14 @@ describe('progression enregistrée', () => {
     expect(p.gems).toBe(42);
     expect(p.upgrades).toEqual({ degats: 2 });
     expect(Object.keys(p.records)).toEqual(['villagexpo']);
-    expect(p.settings).toEqual({ speedIndex: 1, mapId: 'fixed-demo', sound: true, vibration: true, tutorialDone: true });
+    expect(p.settings).toEqual({ difficulty: 'normal', speedIndex: 1, mapId: 'fixed-demo', sound: true, vibration: true, tutorialDone: true });
     expect(p.ads.gamesToday).toBe(2);
   });
 
   it('enregistre les records par lieu et les parties du jour', () => {
     let p = recordGame(defaultProgress(), 'villagexpo', 12, 8000, '2026-10-25');
     p = recordGame(p, 'villagexpo', 9, 9500, '2026-10-25');
-    expect(p.records.villagexpo).toEqual({ bestWave: 12, bestScore: 9500, plays: 2, lastPlayed: '2026-10-25' });
+    expect(p.records.villagexpo).toEqual({ bestWave: 12, bestScore: 9500, plays: 2, lastPlayed: '2026-10-25', stars: {} });
     expect(p.ads).toMatchObject({ day: '2026-10-25', gamesToday: 2 });
     // Après « Continuer », la même partie finit à nouveau : records mis à jour, partie non recomptée.
     p = recordGame(p, 'villagexpo', 15, 12000, '2026-10-25', false);
@@ -38,9 +38,44 @@ describe('progression enregistrée', () => {
     expect(recordGame(p, 'fixed-demo', 3, 100, '2026-10-26').ads.gamesToday).toBe(1);
   });
 
+  it('étoiles : seules les nouvelles comptent, par carte et par difficulté', () => {
+    const p = recordGame(defaultProgress(), 'villagexpo', 21, 100, '2026-12-23');
+    expect(recordStars(p, 'villagexpo', 'normal', 2)).toBe(2);
+    expect(recordStars(p, 'villagexpo', 'normal', 1)).toBe(0);
+    expect(recordStars(p, 'villagexpo', 'normal', 3)).toBe(1);
+    expect(p.records.villagexpo!.stars).toEqual({ normal: 3 });
+    expect(p.stats.stars).toBe(3);
+  });
+
+  it('une étape de carrière ne crée pas de record de lieu', () => {
+    const p = recordGame(defaultProgress(), null, 6, 100, '2026-12-23');
+    expect(p.records).toEqual({});
+    expect(p.ads.gamesToday).toBe(1);
+  });
+
+  it('joueur de la version 1.0 : garde ses quatre dispositifs et retrouve ses étoiles', () => {
+    const old = { version: 1, records: { villagexpo: { bestWave: 23, bestScore: 1, plays: 2, lastPlayed: '' } }, stats: { games: 2 } };
+    const p = migrateProgress(old, 0);
+    expect(p.towers.sort()).toEqual(['laser', 'purificateur']);
+    expect(p.records.villagexpo!.stars).toEqual({ normal: 2 });
+    expect(p.stats.stars).toBe(2);
+    expect(migrateProgress({ version: 1 }, 0).towers).toEqual([]);
+  });
+
+  it('carrières : relues, exportées, et ignorées si elles sont abîmées', () => {
+    const tower = { type: 'laser', level: 2, invested: 200, x: 1, y: 2, buildingId: 7 };
+    const career = {
+      id: '45.7,4.8', name: 'Lyon', detail: '', center: { lat: 45.7, lon: 4.8 }, seed: 0, precise: false, radii: [200, 300, 450], lastPlayed: 5,
+      progress: { stage: 1, failures: 2, money: 80, towers: [tower] },
+    };
+    const p = migrateProgress({ version: 1, careers: [career, { id: 3 }, { ...career, center: { lat: 'x' } }] }, 0);
+    expect(p.careers).toEqual([career]);
+    expect(importProgress(exportProgress(p), defaultProgress())!.careers).toEqual([career]);
+  });
+
   it('exporte et réimporte la progression en code texte', () => {
     const p = { ...defaultProgress(), gems: 77, upgrades: { degats: 3 } };
-    p.records.villagexpo = { bestWave: 20, bestScore: 30000, plays: 5, lastPlayed: '2026-10-25' };
+    p.records.villagexpo = { bestWave: 20, bestScore: 30000, plays: 5, lastPlayed: '2026-10-25', stars: { normal: 1 } };
     const code = exportProgress(p);
     expect(code.startsWith('SD1.')).toBe(true);
     const here = { ...defaultProgress(), settings: { ...defaultProgress().settings, speedIndex: 2, mapId: 'fixed-demo' } };

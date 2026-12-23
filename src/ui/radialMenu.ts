@@ -32,7 +32,8 @@ const ARC_HALF_WIDTH = 42;
  * 4 boutons, ils forment un arc large au-dessus (ou en dessous) du point.
  */
 export function radialPositions(center: Vec2, count: number, view: ViewRect): Vec2[] {
-  if (count >= 4) return arcPositions(center, count, view);
+  if (count > 4) return rowPositions(center, count, view);
+  if (count === 4) return arcPositions(center, count, view);
   const radius = count === 3 ? 82 : 74;
   const spread = ((count === 3 ? 78 : 95) * Math.PI) / 180;
   const preferred = [-90, 90, 0, 180, -45, -135, 45, 135];
@@ -88,6 +89,28 @@ function arcPositions(center: Vec2, count: number, view: ViewRect): Vec2[] {
   }));
 }
 
+/** Écarts entre deux boutons d'une rangée, et entre deux rangées (px). */
+const ROW_STEP = 96;
+const ROW_GAP = 124;
+
+/** 5 boutons et plus : deux rangées au-dessus (ou en dessous) du point, ramenées dans la zone visible. */
+function rowPositions(center: Vec2, count: number, view: ViewRect): Vec2[] {
+  const perRow = Math.ceil(count / 2);
+  const half = ((perRow - 1) / 2) * ROW_STEP;
+  const x = Math.min(Math.max(center.x, view.x + HALF_WIDTH + half), view.x + view.width - HALF_WIDTH - half);
+  const top = view.y + ABOVE;
+  const bottom = view.y + view.height - BELOW - ROW_GAP;
+  const above = center.y - ARC_HIGH - ROW_GAP;
+  const below = center.y + ARC_LOW;
+  // Ordonnée de la rangée du haut : au-dessus du point, sinon en dessous, sinon au mieux.
+  const y = above >= top ? above : below <= bottom ? below : Math.max(top, Math.min(above, bottom));
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = row === 0 ? perRow : count - perRow;
+    return { x: x + ((i % perRow) - (inRow - 1) / 2) * ROW_STEP, y: y + row * ROW_GAP };
+  });
+}
+
 /** Menu radial de construction ouvert sur un emplacement vide. */
 export class RadialMenu {
   readonly root: HTMLElement;
@@ -126,10 +149,13 @@ export class RadialMenu {
     return this._slotId !== null;
   }
 
-  open(slotId: number, center: Vec2, view: ViewRect, money: number): void {
+  /** `available` : dispositifs débloqués ; les autres n'apparaissent pas (ils sont présentés dans les Améliorations). */
+  open(slotId: number, center: Vec2, view: ViewRect, money: number, available: (id: string) => boolean = () => true): void {
     this._slotId = slotId;
-    const positions = radialPositions(center, this.items.length, view);
-    this.items.forEach(({ button }, i) => {
+    for (const { button, option } of this.items) button.classList.toggle('hidden', !available(option.id));
+    const shown = this.items.filter(({ option }) => available(option.id));
+    const positions = radialPositions(center, shown.length, view);
+    shown.forEach(({ button }, i) => {
       const p = positions[i]!;
       button.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
     });

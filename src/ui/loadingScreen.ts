@@ -31,6 +31,10 @@ export interface LoadingResult {
   osm: boolean;
   /** Le joueur peut choisir la base (carte réelle). */
   canPickBase: boolean;
+  /** Libellé du bouton principal (par défaut « Jouer ici »). */
+  playLabel?: string;
+  /** Élément affiché sous l'aperçu (étapes d'une carrière). */
+  extra?: HTMLElement;
 }
 
 export class LoadingScreen extends Overlay {
@@ -102,9 +106,10 @@ export class LoadingScreen extends Overlay {
     this.content.replaceChildren(
       el('h2', 'title loading-title', escapeHtml(result.title)),
       canvas,
+      ...(result.extra ? [result.extra] : []),
       el('p', 'preview-stats', escapeHtml(result.stats)),
       ...result.notes.map((note) => el('p', 'preview-note', escapeHtml(note))),
-      button(t('loading.play'), 'button-primary button-large', this.handlers.onPlay, icons.play),
+      button(result.playLabel ?? t('loading.play'), 'button-primary button-large', this.handlers.onPlay, icons.play),
     );
     if (result.canPickBase) this.content.append(button(t('loading.pickBase'), 'button-secondary', this.handlers.onPickBase, icons.base));
     this.content.append(button(t('loading.back'), 'button-secondary', this.handlers.onBack));

@@ -8,7 +8,7 @@ describe('succès', () => {
 
   it('compte ce qui arrive en partie', () => {
     const stats = emptyStats();
-    const context = { wavesCleared: 3, damageTaken: 0 };
+    const context = { wavesCleared: 3, damageTaken: 0, mode: 'classic' as const };
     countEvents(
       stats,
       [
@@ -25,10 +25,10 @@ describe('succès', () => {
     );
     expect(stats).toMatchObject({ kills: 2, bosses: 1, calledWaves: 1, upgrades: 2, maxedTowers: 1, bestWave: 3, perfectWaves: 3 });
     // La base a perdu des PV : la vague compte, mais pas comme « sans dégât ».
-    countEvents(stats, [{ type: 'waveCleared', wave: 4, bonus: 1 }], { wavesCleared: 4, damageTaken: 1 }, config);
+    countEvents(stats, [{ type: 'waveCleared', wave: 4, bonus: 1 }], { wavesCleared: 4, damageTaken: 1, mode: 'classic' }, config);
     expect(stats).toMatchObject({ bestWave: 4, perfectWaves: 3 });
     // Une partie moins bonne ne fait pas reculer le record.
-    countEvents(stats, [{ type: 'waveCleared', wave: 1, bonus: 1 }], { wavesCleared: 1, damageTaken: 0 }, config);
+    countEvents(stats, [{ type: 'waveCleared', wave: 1, bonus: 1 }], { wavesCleared: 1, damageTaken: 0, mode: 'classic' }, config);
     expect(stats.bestWave).toBe(4);
   });
 

@@ -2,7 +2,7 @@ import type { GameConfig } from '../config';
 import { Rng } from '../game/rng';
 import type { Area, Bounds, Building, Street, Vec2 } from '../game/types';
 import { generateBuildings, type CityStyle } from './city';
-import { assembleMap } from './mapBuilder';
+import { assembleMap, type MapSource } from './mapBuilder';
 
 // Générateur procédural de quartiers types, pour l'équilibrage (npm run
 // simulate) : grilles, quartier dense d'immeubles, zone rurale clairsemée
@@ -13,7 +13,7 @@ export type DistrictKind = 'grille' | 'dense' | 'rural' | 'diagonales';
 export interface DistrictSpec {
   id: string;
   kind: DistrictKind;
-  /** Nombre de rues qui entrent dans le quartier (1 à 4). */
+  /** Nombre de rues qui entrent dans le quartier (une par côté jusqu'à 4, puis plusieurs). */
   entries: number;
   seed: number;
   /** Taille de la zone de jeu (m). */
@@ -147,6 +147,9 @@ export function districtLayout(spec: DistrictSpec): { zone: Bounds; streets: Str
   // Rues d'entrée : de 100 m hors de la carte jusqu'au bord de la grille (les virus viennent de l'extérieur).
   const sides = rng.shuffle(['ouest', 'est', 'nord', 'sud']).slice(0, Math.min(4, Math.max(1, spec.entries)));
   const pick = (n: number) => 1 + Math.floor(rng.next() * Math.max(1, n - 1));
+  // Grands quartiers (carrière) : plusieurs rues d'entrée par côté.
+  for (let k = 4; k < spec.entries; k++) sides.push(sides[k % 4]!);
+  const taken = new Set<string>();
   for (const side of sides) {
     let from: Vec2;
     let to: Vec2;
@@ -157,7 +160,9 @@ export function districtLayout(spec: DistrictSpec): { zone: Bounds; streets: Str
       to = node[pick(nx)]![side === 'nord' ? 0 : ny]!;
       from = { x: to.x, y: side === 'nord' ? zone.minY - 100 : zone.maxY + 100 };
     }
-    streets.push({ width: 10, points: [from, to] });
+    const key = `${from.x},${from.y}`;
+    if (!taken.has(key)) streets.push({ width: 10, points: [from, to] });
+    taken.add(key);
   }
 
   // Parcs ou bois : quelques îlots sans maisons.
@@ -181,9 +186,17 @@ export function districtLayout(spec: DistrictSpec): { zone: Bounds; streets: Str
   return { zone, streets, areas };
 }
 
-/** Quartier type complet, prêt à jouer. */
 /** Quartier type jouable. Sans arbres par défaut (simulation) ; avec arbres et un nom pour une carte de secours. */
-export function generateDistrict(spec: DistrictSpec, config: GameConfig, options: { name?: string; trees?: boolean } = {}) {
+export const generateDistrict = (spec: DistrictSpec, config: GameConfig, options: DistrictOptions = {}) =>
+  assembleMap(districtSource(spec, options), config);
+
+export interface DistrictOptions {
+  name?: string;
+  trees?: boolean;
+}
+
+/** Rues, bâtiments et surfaces d'un quartier type, avant l'assemblage de la carte. */
+export function districtSource(spec: DistrictSpec, options: DistrictOptions = {}): MapSource {
   const kind = KINDS[spec.kind];
   const { zone, streets, areas } = districtLayout(spec);
   const rng = new Rng(spec.seed ^ 0x5bd1e995);
@@ -193,8 +206,5 @@ export function generateDistrict(spec: DistrictSpec, config: GameConfig, options
     id: i + 1,
     kind: b.height > 10 ? 'apartments' : 'house',
   }));
-  return assembleMap(
-    { id: spec.id, name: options.name ?? spec.id, seed: spec.seed, zone, streets, buildings, areas, trees: options.trees ?? false },
-    config,
-  );
+  return { id: spec.id, name: options.name ?? spec.id, seed: spec.seed, zone, streets, buildings, areas, trees: options.trees ?? false };
 }

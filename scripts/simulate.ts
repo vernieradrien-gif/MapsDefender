@@ -4,6 +4,7 @@
 //   npm run simulate                    # 3 parties par carte et par joueur
 //   npm run simulate -- --games 1       # plus rapide
 //   npm run simulate -- --only rural    # un type de carte
+//   npm run simulate -- --difficulty expert --upgrades 1 --towers all   # joueur avancé
 //
 // Cible du cahier des charges : un joueur moyen atteint la vague 12 à 15.
 
@@ -11,6 +12,7 @@ import { loadConfig } from '../src/config';
 import { createBot, playGame, type BotLevel } from '../src/game/bots';
 import { Game } from '../src/game/game';
 import { validateMap } from '../src/game/mapValidation';
+import { bonusesFrom } from '../src/game/progression';
 import { averageRouteLength } from '../src/game/scaling';
 import type { GameMap } from '../src/game/types';
 import { villagexpoMap } from '../src/geo/maps';
@@ -25,6 +27,15 @@ const games = Number(option('games', '3'));
 const only = option('only', '');
 const config = loadConfig();
 const levels: BotLevel[] = ['moyen', 'bon'];
+const difficulty = config.difficulties.find((d) => d.id === option('difficulty', 'normal')) ?? config.difficulties[0]!;
+// Améliorations permanentes : part des niveaux achetés (0 = joueur débutant, 1 = tout acheté).
+const share = Number(option('upgrades', '0'));
+const bonuses = bonusesFrom(
+  Object.fromEntries(config.progression.upgrades.map((u) => [u.id, Math.round(u.maxLevel * share)])),
+  config.progression,
+);
+// --towers base : seulement les quatre premiers dispositifs (sans l'ioniseur ni le relais).
+const unlocked = config.towers.filter((t) => option('towers', 'base') === 'all' || t.unlock?.stat !== 'stars').map((t) => t.id);
 
 interface Row {
   name: string;
@@ -48,7 +59,7 @@ function play(map: GameMap, name: string, seed: number): Row {
   };
   for (const level of levels) {
     for (let g = 0; g < games; g++) {
-      const game = new Game(map, config, { seed: seed * 31 + g });
+      const game = new Game(map, config, { seed: seed * 31 + g, difficulty, bonuses, unlocked });
       const result = playGame(game, createBot(game, level, g + 1));
       row.results[level].waves.push(result.wave);
       if (result.victory) row.results[level].wins++;

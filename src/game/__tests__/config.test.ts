@@ -29,8 +29,8 @@ describe('configuration (fidélité au cahier des charges)', () => {
     expect(config.simulation.speeds).toEqual([1, 2, 3]);
   });
 
-  it('contient les 4 dispositifs sanitaires avec leurs rôles', () => {
-    expect(config.towers.map((t) => t.id).sort()).toEqual(['diffuseur', 'laser', 'pulverisateur', 'purificateur']);
+  it('contient les 6 dispositifs sanitaires avec leurs rôles', () => {
+    expect(config.towers.map((t) => t.id).sort()).toEqual(['diffuseur', 'ioniseur', 'laser', 'pulverisateur', 'purificateur', 'relais']);
     expect(towers.pulverisateur!.cost).toBe(50);
     expect(towers.diffuseur!.cost).toBe(100);
     expect(towers.laser!.cost).toBe(150);

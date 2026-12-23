@@ -20,7 +20,8 @@ export type GameEvent =
       toX: number;
       toY: number;
     }
-  | { type: 'beam'; towerId: number; towerType: string; fromX: number; fromY: number; toX: number; toY: number }
+  /** Rayon ou décharge ; `jump` : saut d'un virus au suivant (il ne part pas du dispositif). */
+  | { type: 'beam'; towerId: number; towerType: string; fromX: number; fromY: number; toX: number; toY: number; jump?: boolean }
   | { type: 'impact'; towerType: string; x: number; y: number; radius: number }
   | { type: 'enemyDefeated'; enemyId: number; enemyType: string; x: number; y: number; reward: number }
   | { type: 'enemySplit'; enemyType: string; x: number; y: number; count: number }
