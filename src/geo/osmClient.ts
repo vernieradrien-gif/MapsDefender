@@ -83,8 +83,12 @@ export function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Remarque d'erreur qu'Overpass ajoute à la fin d'une réponse incomplète (délai, mémoire). */
+/**
+ * Réponse inutilisable malgré un statut 200 : page d'erreur au lieu du JSON (base du
+ * serveur arrêtée), ou remarque ajoutée à la fin d'une réponse incomplète (délai, mémoire).
+ */
 export function overpassFailure(text: string): string | null {
+  if (!text.trimStart().startsWith('{')) return /Error<\/strong>:\s*([^<]{1,120})/.exec(text)?.[1]?.trim() ?? 'réponse illisible';
   const remark = /"remark"\s*:\s*"([^"]*)"/.exec(text.slice(-2000))?.[1];
   return remark && /error|timed out|out of memory/i.test(remark) ? remark : null;
 }

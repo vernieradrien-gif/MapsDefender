@@ -121,6 +121,13 @@ describe('téléchargement (Overpass)', () => {
     expect(await new OsmClient(http, places).overpass('q', new AbortController().signal)).toBe('{"elements":[1]}');
   });
 
+  it('une page HTML à la place des données compte comme un échec', async () => {
+    const page = '<html><body>The server is probably too busy to handle your request.</body></html>';
+    expect(overpassFailure(page)).not.toBeNull();
+    const http = fakeHttp((url) => (url === OVERPASS_MIRRORS[0] ? page : '{"elements":[1]}'));
+    expect(await new OsmClient(http, places).overpass('q', new AbortController().signal)).toBe('{"elements":[1]}');
+  });
+
   it('tous les serveurs en panne : erreur Overpass (bouton Réessayer)', async () => {
     const http = fakeHttp(() => new HttpStatusError(429));
     await expect(new OsmClient(http, places).overpass('q', new AbortController().signal)).rejects.toMatchObject({

@@ -88,6 +88,18 @@ export function distanceToPolyline(p: Vec2, points: readonly Vec2[]): number {
   return best;
 }
 
+/** Tronçons distincts de plusieurs lignes (les itinéraires en partagent beaucoup). */
+export function uniqueSegments(lines: readonly { points: readonly Vec2[] }[]): [Vec2, Vec2][] {
+  const segments = new Map<string, [Vec2, Vec2]>();
+  for (const { points } of lines) {
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1]!, points[i]!];
+      segments.set(`${a.x},${a.y},${b.x},${b.y}`, [a, b]);
+    }
+  }
+  return [...segments.values()];
+}
+
 /** Le point est-il à l'intérieur du polygone ? (règle pair-impair) */
 export function pointInPolygon(p: Vec2, poly: readonly Vec2[]): boolean {
   let inside = false;

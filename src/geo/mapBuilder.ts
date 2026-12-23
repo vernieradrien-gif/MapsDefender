@@ -37,6 +37,8 @@ export interface MapSource {
   /** Centre du lieu, pour le choix de la base (par défaut le centre de la zone). */
   center?: Vec2;
   attribution?: string;
+  /** Socles d'une carte plus petite du même lieu (mode Carrière), gardés là où c'est possible. */
+  keptPads?: readonly Vec2[];
   /** Plante des arbres décoratifs (oui par défaut). */
   trees?: boolean;
 }
@@ -186,6 +188,12 @@ export function trimToZone(
   return null;
 }
 
+/** Socles gardés : pas trop près du toit d'un bâtiment entré dans la carte en s'agrandissant. */
+function keptPads(pads: readonly Vec2[], buildings: readonly Building[], zone: Bounds, spacing: number): Vec2[] {
+  const roofs = buildings.map((b) => interiorPoint(b.footprint)).filter((p) => inside(p, zone));
+  return pads.filter((pad) => roofs.every((roof) => distance(roof, pad) >= spacing + 0.15));
+}
+
 export function assembleMap(source: MapSource, config: GameConfig): { map: GameMap; report: MapReport } {
   const rules = config.osm;
   const zone = source.zone;
@@ -228,7 +236,16 @@ export function assembleMap(source: MapSource, config: GameConfig): { map: GameM
 
   const slotBuildings = source.buildings.filter((b) => b.id !== baseBuilding?.id);
   const slots = placeTowerSlots(
-    { paths, streets: source.streets, buildings: slotBuildings, areas: source.areas, bounds: zone, base: basePoint },
+    {
+      paths,
+      streets: source.streets,
+      buildings: slotBuildings,
+      baseBuilding,
+      areas: source.areas,
+      bounds: zone,
+      base: basePoint,
+      ...(source.keptPads ? { designedPads: keptPads(source.keptPads, slotBuildings, zone, config.mapRules.slotMinSpacing) } : {}),
+    },
     config.mapRules,
   );
 
