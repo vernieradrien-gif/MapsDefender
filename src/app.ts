@@ -199,6 +199,8 @@ export class App {
 
   /** Lieux : cache des cartes générées, service OSM, construction, état de l'écran de choix. */
   private mapCache: MapCache | null = null;
+  /** Cache des cartes ouvert : à attendre avant d'y chercher une carte (le joueur peut toucher « Reprendre » avant). */
+  private placesReady: Promise<void> = Promise.resolve();
   private placeInfos: PlaceMapInfo[] = [];
   private readonly osm: OsmClient;
   private worker: MapWorker | null = null;
@@ -409,7 +411,7 @@ export class App {
 
     this.layout();
     this.showHome();
-    void this.initPlaces();
+    this.placesReady = this.initPlaces().catch((error: unknown) => console.warn('Cartes enregistrées illisibles', error));
     // Consentement RGPD au premier lancement (Android), puis bannière de l'accueil.
     void this.ads.prepare().then(() => {
       if (this.state === 'home') this.ads.showBanner();
@@ -521,6 +523,7 @@ export class App {
    * dont le joueur a déplacé la base), sinon fournie avec le jeu.
    */
   private async mapById(id: string): Promise<GameMap | null> {
+    await this.placesReady;
     const cached = (await this.mapCache?.byMapId(id))?.map;
     if (cached) return cached;
     return BUILT_IN.has(id) ? this.loadMap(id) : null;
@@ -1382,6 +1385,7 @@ export class App {
       console.warn('Carrière injouable ici :', result.error);
       return null;
     }
+    await this.placesReady;
     await this.mapCache?.saveCareer(result.career);
     return result.career;
   }
@@ -1419,6 +1423,7 @@ export class App {
 
   /** Cartes gardées sur l'appareil, ou refaites (nouvel appareil, cache vidé, nouvelle version du jeu). */
   private async loadCareerMaps(entry: CareerEntry): Promise<CareerMaps | null> {
+    await this.placesReady;
     const kept = await this.mapCache?.career(entry.id);
     if (kept && kept.version === CAREER_MAP_VERSION) return kept;
     let maps: CareerMaps | null = null;
