@@ -1,7 +1,9 @@
 import pkg from '../package.json';
-import { createAdService, type AdService } from './ads';
-import { canShowInterstitial, dayOf } from './ads/policy';
-import { loadConfig, type GameConfig } from './config';
+import { createAdService, type AdService, type RewardedPlacement } from './ads';
+import { canShowInterstitial, dailyGemsLeft, dayOf } from './ads/policy';
+import { Feedback } from './audio/feedback';
+import { loadConfig, type AchievementConfig, type GameConfig } from './config';
+import { achievementProgress, countEvents, newlyUnlocked } from './game/achievements';
 import { createBot } from './game/bots';
 import type { GameEvent } from './game/events';
 import { Game, type Tower } from './game/game';
@@ -23,6 +25,7 @@ import {
 } from './geo/placeMap';
 import { placeKey, type PlaceTarget } from './geo/places';
 import type { LatLon } from './geo/projection';
+import { fetchServers } from './geo/servers';
 import { t } from './i18n';
 import type { ViewRect } from './render/camera';
 import { Effects } from './render/effects';
@@ -41,6 +44,9 @@ import {
   saveProgress,
   type Progress,
 } from './storage/progress';
+import { AchievementBanner, achievementName, AchievementsScreen } from './ui/achievementsScreen';
+import { BonusScreen, type BonusId, type BonusView } from './ui/bonusScreen';
+import { Coach, coachStep } from './ui/coach';
 import { el } from './ui/dom';
 import { Hud } from './ui/hud';
 import { towerIcon } from './ui/icons';
@@ -54,8 +60,9 @@ import { EndScreen, PauseScreen, Toast } from './ui/screens';
 import { TowerMenu, type TowerMenuInfo } from './ui/towerMenu';
 
 /** `ad` : une publicité est affichée, le jeu est figé. */
+/** `bonus` : choix d'un bonus entre deux vagues, le jeu est figé. */
 /** `pickBase` : le joueur touche sur la carte le bâtiment qui sera la base. */
-type AppState = 'home' | 'playing' | 'paused' | 'ended' | 'ad' | 'pickBase';
+type AppState = 'home' | 'playing' | 'paused' | 'ended' | 'ad' | 'bonus' | 'pickBase';
 
 /** D'où le mode « Choisir la base » a été ouvert. */
 type PickFrom = 'preview' | 'game' | 'pause';
@@ -103,6 +110,8 @@ const HOME_MAPS = 3;
 const ZOOM_HINT_KEY = 'zoomHintShown';
 /** Délai (ms) pendant lequel un toucher n'est pas pris en compte en entrant dans « Choisir la base ». */
 const PICK_GRACE_MS = 400;
+/** Le tutoriel montre un toit proche de la base, mais pas caché sous sa jauge (m). */
+const HINT_MIN_DISTANCE = 45;
 
 /** Lieu demandé (pour « Réessayer ») : un résultat de recherche ou la position du joueur. */
 type PlaceRequest = { kind: 'target'; target: PlaceTarget } | { kind: 'position'; center: LatLon };
@@ -124,16 +133,30 @@ export class App {
   private gemsAwarded = 0;
   private recorded = false;
   private doubled = false;
+  /** Pour l'écran de fin : record battu, succès de la partie ; pubs regardées (pas d'interstitiel ensuite). */
+  private newRecord = false;
+  private gameAchievements: AchievementConfig[] = [];
+  private adsWatched = 0;
+  /** Tutoriel en cours, et toit montré par la flèche. */
+  private tutorial = false;
+  private hintSlotId: number | null = null;
+  private wakeLock: WakeLockSentinel | null = null;
+  private serversRequested = false;
 
   private readonly root: HTMLElement;
   private readonly loop: FixedStepLoop;
   private readonly renderer: Renderer;
   private readonly effects = new Effects();
+  private readonly feedback = new Feedback();
   private readonly hud: Hud;
   private readonly radial: RadialMenu;
   private readonly towerMenu: TowerMenu;
   private readonly home: HomeScreen;
   private readonly upgrades: UpgradesScreen;
+  private readonly achievements: AchievementsScreen;
+  private readonly achievementBanner: AchievementBanner;
+  private readonly bonus: BonusScreen;
+  private readonly coach: Coach;
   private readonly settings: SettingsScreen;
   private readonly help: HelpScreen;
   private readonly pauseScreen: PauseScreen;
@@ -175,6 +198,8 @@ export class App {
     this.config = loadConfig();
     this.ads = createAdService(this.config.ads.fakeAdSeconds);
     this.progress = loadProgress();
+    this.feedback.sound = this.progress.settings.sound;
+    this.feedback.vibration = this.progress.settings.vibration;
     if (options.demo) this.progress.settings.mapId = 'fixed-demo';
     this.map = this.loadMap(this.progress.settings.mapId);
     this.startMoney = options.debug ? this.config.debug.startMoney : undefined;
@@ -195,7 +220,7 @@ export class App {
       onPause: () => this.pause(),
       onZoomIn: () => this.zoomStep(ZOOM_STEP),
       onZoomOut: () => this.zoomStep(1 / ZOOM_STEP),
-      onBoost: () => void this.boost(),
+      onBonus: () => this.openBonus(),
       onMoveBase: () => {
         if (this.state === 'playing') this.startPickBase('game');
       },
@@ -205,6 +230,7 @@ export class App {
       this.config.towers.map((tower) => ({
         id: tower.id,
         label: t(`tower.${tower.id}.name`),
+        detail: t(`tower.${tower.id}.short`),
         cost: tower.cost,
         iconHtml: towerIcon(tower.id),
       })),
@@ -215,6 +241,8 @@ export class App {
       onSell: () => this.sellSelected(),
     });
     this.toast = new Toast(root);
+    this.achievementBanner = new AchievementBanner(root);
+    this.coach = new Coach(root, () => this.endTutorial());
     this.pickBanner = new PickBanner(root, () => this.cancelPickBase());
     this.home = new HomeScreen(root, {
       onPlay: () => this.startNewGame(),
@@ -222,6 +250,8 @@ export class App {
       onSelectMap: (id) => void this.selectMap(id),
       onOtherPlace: () => this.openPlaces(),
       onUpgrades: () => this.openMenu(this.upgrades, () => this.refreshUpgrades()),
+      onAchievements: () => this.openMenu(this.achievements, () => this.refreshAchievements()),
+      onDailyGems: () => void this.dailyGems(),
       onSettings: () => this.openMenu(this.settings),
       onHelp: () => this.openMenu(this.help),
     });
@@ -229,12 +259,22 @@ export class App {
       onBuy: (id) => this.buyUpgrade(id),
       onBack: () => this.showHome(),
     });
+    this.achievements = new AchievementsScreen(root, () => this.showHome());
+    this.bonus = new BonusScreen(
+      root,
+      (id) => void this.watchForBonus(id),
+      () => this.closeBonus(),
+    );
     this.settings = new SettingsScreen(
       root,
       {
         onExport: () => exportProgress(this.progress),
         onImport: (code) => this.importCode(code),
         onReset: () => this.resetProgress(),
+        toggles: () => ({ sound: this.progress.settings.sound, vibration: this.progress.settings.vibration }),
+        onToggle: (id, on) => this.toggleSetting(id, on),
+        // Dans l'appli, la page s'ouvre dans le navigateur : il lui faut l'adresse du site.
+        privacyUrl: `${this.ads.native ? SHARE_URL : ''}confidentialite.html`,
         onPrivacyOptions: this.ads.native ? () => void this.ads.showPrivacyOptions() : null,
         onBack: () => this.showHome(),
       },
@@ -312,9 +352,16 @@ export class App {
       if (!document.hidden) return;
       this.pause();
       this.saveCurrentGame();
+      this.persist();
+      this.feedback.suspend();
     });
     if (options.debug) this.exposeDebugHooks();
-    if (this.ads.native) void this.listenBackButton();
+    if (this.ads.native) {
+      void this.listenBackButton();
+      // Fenêtre du système par-dessus le jeu (consentement affiché en retard, volet des notifications).
+      // Événement envoyé par MainActivity : la WebView ne donne pas « blur » de façon fiable.
+      window.addEventListener('gamecovered', () => this.pause());
+    }
 
     this.layout();
     this.showHome();
@@ -337,8 +384,9 @@ export class App {
     return loaded.map;
   }
 
-  private createGame(): Game {
+  private createGame(prepSeconds?: number): Game {
     return new Game(this.map, this.config, {
+      ...(prepSeconds === undefined ? {} : { prepSeconds }),
       bonuses: bonusesFrom(this.progress.upgrades, this.config.progression),
       ...(this.startMoney === undefined ? {} : { startMoney: this.startMoney }),
     });
@@ -437,6 +485,7 @@ export class App {
     }
 
     this.hud.update(this.game, this.speed);
+    this.updateTutorial();
     this.hud.setZoom(this.renderer.zoom);
     if (this.radial.isOpen) this.radial.updatePrices((id) => this.game.costOf(id), this.game.money);
     if (this.towerMenu.isOpen) this.towerMenu.updateMoney(this.game.money);
@@ -446,6 +495,7 @@ export class App {
       this.loop.alpha,
       {
         selectedSlotId: this.radial.slotId,
+        hintSlotId: this.hintSlotId,
         selectedTowerId: this.selectedTowerId,
         nextRange: menuTower ? (this.game.nextLevelStats(menuTower)?.range ?? null) : null,
         realTime: this.realTime,
@@ -456,7 +506,11 @@ export class App {
   };
 
   private handleEvents(events: GameEvent[]): void {
+    if (events.length === 0) return;
     this.effects.consume(events, (towerId) => this.towerElevation(towerId), this.renderer.baseAnchor);
+    this.feedback.consume(events);
+    countEvents(this.progress.stats, events, this.game, this.config);
+    this.unlockAchievements();
     for (const e of events) {
       if (e.type === 'waveStarted') {
         this.toast.show(t(e.boss ? 'toast.bossWave' : 'toast.waveStarted', { wave: e.wave }), e.boss ? 2600 : 1600);
@@ -464,6 +518,9 @@ export class App {
         this.toast.show(t('toast.waveCleared', { wave: e.wave, bonus: e.bonus }));
         // Sauvegarde automatique à chaque fin de vague.
         this.saveCurrentGame();
+        this.persist();
+      } else if (e.type === 'breakStarted') {
+        this.toast.show(t('toast.break', { seconds: e.seconds }), 3200);
       } else if (e.type === 'enemySplit') {
         this.toast.show(t('toast.split', { count: e.count }));
       } else if (e.type === 'gameOver') {
@@ -479,10 +536,83 @@ export class App {
     return slot?.elevation ?? 0;
   }
 
+  /** Succès atteints : gemmes versées tout de suite, annonce discrète. */
+  private unlockAchievements(): void {
+    const unlocked = newlyUnlocked(this.progress.stats, this.progress.achievements, this.config.achievements);
+    if (unlocked.length === 0) return;
+    for (const a of unlocked) {
+      this.progress.achievements.push(a.id);
+      this.progress.gems += a.gems;
+    }
+    this.gameAchievements.push(...unlocked);
+    this.persist();
+    this.achievementBanner.push(unlocked);
+    this.feedback.play('achievement');
+  }
+
+  // --- Tutoriel --------------------------------------------------------------
+
+  /** Consigne du moment, d'après ce que le joueur a déjà fait. */
+  private updateTutorial(): void {
+    if (!this.tutorial) return;
+    const step =
+      this.state === 'playing'
+        ? coachStep({ towers: this.game.towers.length, menuOpen: this.radial.isOpen, wavesLaunched: this.game.wavesLaunched })
+        : null;
+    if (this.state === 'playing' && step === null) return this.endTutorial();
+    this.coach.show(step);
+    this.root.classList.toggle('tutoring', step !== null);
+    this.hud.setWaveHint(step === 'launchWave');
+    this.hintSlotId = step === 'pickRoof' ? (this.slotNearBase(HINT_MIN_DISTANCE)?.id ?? null) : null;
+  }
+
+  private endTutorial(): void {
+    this.tutorial = false;
+    this.hintSlotId = null;
+    this.coach.show(null);
+    this.root.classList.remove('tutoring');
+    this.hud.setWaveHint(false);
+    this.progress.settings.tutorialDone = true;
+    this.persist();
+    this.showZoomHint();
+  }
+
+  /** Une seule fois : rappeler qu'on peut zoomer et déplacer la carte. */
+  private showZoomHint(): void {
+    if (this.state !== 'playing' || readJSON<boolean>(ZOOM_HINT_KEY, false)) return;
+    writeJSON(ZOOM_HINT_KEY, true);
+    this.toast.show(t('help.zoomHint'), 4500);
+  }
+
+  /** Emplacement libre le plus proche de la base : tous les virus y passent. */
+  private slotNearBase(minDistance = 0): TowerSlot | undefined {
+    const base = this.game.map.base;
+    const distance = (s: TowerSlot) => Math.hypot(s.x - base.x, s.y - base.y);
+    return this.game.map.slots
+      .filter((slot) => !this.game.towerAt(slot.id) && distance(slot) >= minDistance)
+      .reduce<TowerSlot | undefined>((best, s) => (best && distance(best) <= distance(s) ? best : s), undefined);
+  }
+
+  // --- Écran allumé ------------------------------------------------------------
+
+  /** En partie, l'écran ne s'éteint pas (on regarde souvent sans toucher). */
+  private async keepAwake(on: boolean): Promise<void> {
+    try {
+      if (!on) {
+        await this.wakeLock?.release();
+        this.wakeLock = null;
+      } else if (!this.wakeLock || this.wakeLock.released) {
+        this.wakeLock = (await navigator.wakeLock?.request('screen')) ?? null;
+      }
+    } catch {
+      // Refusé (batterie faible) ou indisponible : l'écran suit les réglages du téléphone.
+    }
+  }
+
   // --- Accueil et menus --------------------------------------------------------
 
   private hideOverlays(): void {
-    const screens = [this.home, this.upgrades, this.settings, this.help, this.placeScreen, this.loading, this.pauseScreen, this.endScreen];
+    const screens = [this.home, this.upgrades, this.achievements, this.bonus, this.settings, this.help, this.placeScreen, this.loading, this.pauseScreen, this.endScreen];
     for (const screen of screens) {
       screen.hide();
     }
@@ -492,6 +622,10 @@ export class App {
     if (this.endTimer) clearTimeout(this.endTimer);
     this.endTimer = null;
     this.state = 'home';
+    this.root.classList.add('at-home');
+    this.coach.show(null);
+    this.hintSlotId = null;
+    void this.keepAwake(false);
     this.closeMenus();
     this.toast.hide();
     this.hideOverlays();
@@ -506,6 +640,13 @@ export class App {
       maps: [...selected, ...others].slice(0, HOME_MAPS),
       selectedMapId: this.map.id,
       gems: this.progress.gems,
+      daily: {
+        gems: this.config.ads.dailyGems,
+        // À la toute première visite, on découvre le jeu avant de parler de pub.
+        left: this.progress.stats.games > 0 ? dailyGemsLeft(this.progress.ads, Date.now(), this.config.ads.dailyGemsMax) : 0,
+      },
+      achievements: { done: this.achievementsDone(), total: this.config.achievements.length },
+      returning: this.progress.stats.games > 0,
       saved: saved && savedKnown ? { mapName: this.mapName(savedId), wave: saved.snapshot.wavesLaunched } : null,
       debugMoney: this.startMoney ?? null,
       fallback: this.mapFallback,
@@ -531,6 +672,25 @@ export class App {
       this.applyMap(map);
     }
     this.showHome();
+  }
+
+  private achievementsDone(): number {
+    return this.config.achievements.filter((a) => this.progress.achievements.includes(a.id)).length;
+  }
+
+  private refreshAchievements(): void {
+    this.achievements.update(achievementProgress(this.progress.stats, this.progress.achievements, this.config.achievements));
+  }
+
+  private toggleSetting(id: 'sound' | 'vibration', on: boolean): void {
+    this.progress.settings[id] = on;
+    this.feedback[id] = on;
+    this.persist();
+    // On entend ou on sent tout de suite le réglage.
+    if (id === 'sound') {
+      if (on) this.feedback.play('reward');
+      else this.feedback.suspend();
+    } else this.feedback.vibrate(30);
   }
 
   private refreshUpgrades(): void {
@@ -584,9 +744,19 @@ export class App {
 
   private openPlaces(): void {
     this.cancelGeneration();
+    this.refreshServers();
     this.hideOverlays();
     this.refreshPlaces();
     this.placeScreen.show();
+  }
+
+  /** Liste des serveurs de cartes, relue une fois par session sur le site du jeu. */
+  private refreshServers(): void {
+    if (this.serversRequested) return;
+    this.serversRequested = true;
+    void fetchServers(createHttp(pkg.version), `${SHARE_URL}servers.json`).then((servers) => {
+      this.osm.servers = servers;
+    });
   }
 
   private refreshPlaces(): void {
@@ -797,6 +967,7 @@ export class App {
     this.state = 'pickBase';
     this.pickStartedAt = performance.now();
     this.root.classList.add('picking');
+    this.root.classList.remove('at-home');
     if (from === 'preview') {
       // Partie provisoire sur cette carte : le rendu montre ses emplacements, pas ceux d'une autre carte.
       this.game = new Game(map, this.config);
@@ -935,11 +1106,13 @@ export class App {
     this.hideOverlays();
     this.ads.hideBanner();
     this.state = 'playing';
-    // Première partie : rappeler qu'on peut zoomer et déplacer la carte.
-    if (!readJSON<boolean>(ZOOM_HINT_KEY, false)) {
-      writeJSON(ZOOM_HINT_KEY, true);
-      this.toast.show(t('help.zoomHint'), 4500);
-    }
+    this.root.classList.remove('at-home');
+    this.newRecord = false;
+    this.gameAchievements = [];
+    this.adsWatched = 0;
+    void this.keepAwake(true);
+    this.tutorial = !this.progress.settings.tutorialDone && game.wavesLaunched === 0;
+    if (!this.tutorial) this.showZoomHint();
     const info = this.placeInfos.find((i) => i.mapId === game.map.id);
     if (info && this.mapCache) {
       const cache = this.mapCache;
@@ -953,7 +1126,8 @@ export class App {
     if (this.endTimer) clearTimeout(this.endTimer);
     this.endTimer = null;
     clearSavedGame();
-    this.beginPlaying(this.createGame());
+    const first = !this.progress.settings.tutorialDone;
+    this.beginPlaying(this.createGame(first ? this.config.waves.firstGamePrepSeconds : undefined));
   }
 
   private async resumeGame(): Promise<void> {
@@ -975,7 +1149,7 @@ export class App {
   }
 
   private saveCurrentGame(): void {
-    if ((this.state === 'playing' || this.state === 'paused') && this.game.phase === 'running') {
+    if ((this.state === 'playing' || this.state === 'paused' || this.state === 'bonus') && this.game.phase === 'running') {
       saveGame(this.game.snapshot(), Date.now());
     }
   }
@@ -984,12 +1158,15 @@ export class App {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.closeMenus();
+    this.persist();
+    void this.keepAwake(false);
     this.pauseScreen.show();
   }
 
   private resume(): void {
     if (this.state !== 'paused') return;
     this.pauseScreen.hide();
+    void this.keepAwake(true);
     this.state = 'playing';
   }
 
@@ -1000,15 +1177,23 @@ export class App {
     this.selectedTowerId = null;
     clearSavedGame();
     const game = this.game;
+    const best = this.progress.records[this.map.id]?.bestScore ?? 0;
+    // « Continuer » : la partie a déjà pu battre le record avant de reprendre.
+    this.newRecord = this.newRecord || (best > 0 && game.score > best);
     const earned = Math.max(0, gemsForScore(game.score, this.config.progression) - this.gemsAwarded);
     this.gemsAwarded += earned;
     this.progress = recordGame(this.progress, this.map.id, game.wavesLaunched, game.score, dayOf(Date.now()), !this.recorded);
     this.progress.gems += earned;
+    if (!this.recorded) this.progress.stats.games++;
+    this.progress.stats.places = Math.max(this.progress.stats.places, Object.keys(this.progress.records).length);
+    this.unlockAchievements();
     this.recorded = true;
+    void this.keepAwake(false);
     this.persist();
     this.endTimer = setTimeout(() => {
       this.endTimer = null;
       this.toast.hide();
+      this.achievementBanner.clear();
       this.showEndScreen();
     }, END_SCREEN_DELAY_MS);
   }
@@ -1025,23 +1210,36 @@ export class App {
       gems: this.gemsAwarded * (this.doubled ? this.config.ads.gemsMultiplier : 1),
       canRevive: game.canRevive(),
       canDouble: !this.doubled,
+      reviveHp: this.config.ads.continueHp,
+      gemsFactor: this.config.ads.gemsMultiplier,
+      newRecord: this.newRecord,
+      achievements: this.gameAchievements.map((config) => ({ name: achievementName(config), config })),
     });
   }
 
   /** Pub récompensée ; le jeu reste figé pendant qu'elle s'affiche. */
-  private async rewarded(placement: 'continue' | 'double-gems' | 'boost'): Promise<boolean> {
+  private async rewarded(placement: RewardedPlacement): Promise<boolean> {
     const before = this.state;
+    if (before === 'ad') return false;
     this.state = 'ad';
+    this.feedback.suspend();
+    if (this.ads.native) this.toast.show(t('toast.adLoading'), 8000);
     const result = await this.ads.showRewarded(placement);
+    this.toast.hide();
     this.state = before;
     this.lastFrame = null;
     if (result === 'unavailable') this.toast.show(t('toast.adUnavailable'));
+    if (result === 'rewarded') {
+      this.adsWatched++;
+      this.feedback.play('reward');
+    }
     return result === 'rewarded';
   }
 
   private async revive(): Promise<void> {
     if (!this.game.canRevive() || !(await this.rewarded('continue'))) return;
     this.game.revive(this.config.ads.continueHp);
+    void this.keepAwake(true);
     this.endScreen.hide();
     this.loop.reset();
     this.state = 'playing';
@@ -1056,9 +1254,80 @@ export class App {
     this.showEndScreen();
   }
 
-  private async boost(): Promise<void> {
-    if (this.state !== 'playing' || !this.game.canBoost() || !(await this.rewarded('boost'))) return;
-    if (this.game.boostNextWave()) this.toast.show(t('toast.boosted', { wave: this.game.wavesLaunched + 1 }));
+  // --- Bonus contre une publicité --------------------------------------------------
+
+  /** Choix d'un bonus entre deux vagues ; le compte à rebours s'arrête. */
+  private openBonus(): void {
+    if (this.state !== 'playing' || !this.game.isCalm) return;
+    this.state = 'bonus';
+    this.closeMenus();
+    this.bonus.update(this.bonusViews());
+    this.bonus.show();
+  }
+
+  private closeBonus(): void {
+    if (this.state !== 'bonus') return;
+    this.bonus.hide();
+    this.state = 'playing';
+  }
+
+  private bonusViews(): BonusView[] {
+    const game = this.game;
+    const ads = this.config.ads;
+    const wave = game.wavesLaunched + 1;
+    const [boost, supply, repair] = [game.canBoost(), game.canSupply(), game.canRepair()];
+    const repairWhy =
+      game.baseHp >= game.baseMaxHp ? t('bonus.repair.full') : t('bonus.repair.used', { max: ads.repairMax });
+    return [
+      {
+        id: 'boost',
+        available: boost,
+        name: t('bonus.boost.name', { factor: ads.boostMultiplier }),
+        description: boost ? t('bonus.boost.desc', { wave, factor: ads.boostMultiplier }) : t('bonus.boost.used', { wave }),
+      },
+      {
+        id: 'supply',
+        available: supply,
+        name: t('bonus.supply.name'),
+        description: supply
+          ? t('bonus.supply.desc', { amount: game.supplyAmount })
+          : t('bonus.supply.wait', { wave: game.nextSupplyWave }),
+      },
+      {
+        id: 'repair',
+        available: repair,
+        name: t('bonus.repair.name'),
+        description: repair ? t('bonus.repair.desc', { hp: ads.repairHp, left: game.repairsLeft }) : repairWhy,
+      },
+    ];
+  }
+
+  private async watchForBonus(id: BonusId): Promise<void> {
+    if (this.state !== 'bonus' || !(await this.rewarded(id))) return;
+    if (id === 'boost' && this.game.boostNextWave()) {
+      this.toast.show(t('toast.boosted', { wave: this.game.wavesLaunched + 1 }), 2600);
+    } else if (id === 'supply') {
+      const amount = this.game.supply();
+      if (amount !== null) this.toast.show(t('toast.supplied', { amount }), 2600);
+    } else if (id === 'repair' && this.game.repairBase()) {
+      this.toast.show(t('toast.repaired', { hp: this.game.baseHp }), 2600);
+    }
+    this.closeBonus();
+    this.saveCurrentGame();
+  }
+
+  /** Gemmes offertes sur l'accueil, quelques fois par jour. */
+  private async dailyGems(): Promise<void> {
+    const now = Date.now();
+    const { dailyGems, dailyGemsMax } = this.config.ads;
+    const left = dailyGemsLeft(this.progress.ads, now, dailyGemsMax);
+    if (this.state !== 'home' || left <= 0 || !(await this.rewarded('daily-gems'))) return;
+    this.progress.ads.dailyDay = dayOf(now);
+    this.progress.ads.dailyCount = dailyGemsMax - left + 1;
+    this.progress.gems += dailyGems;
+    this.persist();
+    this.showHome();
+    this.toast.show(t('toast.dailyGems', { gems: dailyGems }), 2200);
   }
 
   private async share(): Promise<void> {
@@ -1083,9 +1352,11 @@ export class App {
   /** Retour à l'accueil après une partie : interstitiel si le rythme le permet. */
   private async leaveEndScreen(): Promise<void> {
     const now = Date.now();
-    if (canShowInterstitial(this.progress.ads, now, this.config.ads.interstitialMinSeconds)) {
+    // Pas d'interstitiel après une partie où le joueur a déjà regardé une pub.
+    if (this.adsWatched === 0 && canShowInterstitial(this.progress.ads, now, this.config.ads.interstitialMinSeconds)) {
       this.endScreen.hide();
       this.state = 'ad';
+      this.feedback.suspend();
       await this.ads.showInterstitial();
       this.progress.ads.lastInterstitialAt = now;
       this.persist();
@@ -1239,6 +1510,9 @@ export class App {
       case 'ended':
         void this.leaveEndScreen();
         return 'handled';
+      case 'bonus':
+        this.closeBonus();
+        return 'handled';
       case 'pickBase':
         this.cancelPickBase();
         return 'handled';
@@ -1248,7 +1522,7 @@ export class App {
           else this.openPlaces();
           return 'handled';
         }
-        if (this.upgrades.visible || this.settings.visible || this.help.visible || this.placeScreen.visible) {
+        if (this.upgrades.visible || this.achievements.visible || this.settings.visible || this.help.visible || this.placeScreen.visible) {
           this.showHome();
           return 'handled';
         }
@@ -1289,10 +1563,7 @@ export class App {
         return (performance.now() - start) / frames;
       },
       slotNearBase: () => {
-        const base = this.map.base;
-        const free = this.map.slots.filter((slot) => !this.game.towerAt(slot.id));
-        free.sort((a, b) => Math.hypot(a.x - base.x, a.y - base.y) - Math.hypot(b.x - base.x, b.y - base.y));
-        const slot = free[0];
+        const slot = this.slotNearBase();
         return slot ? { id: slot.id, ...this.renderer.slotScreen(slot) } : null;
       },
     };

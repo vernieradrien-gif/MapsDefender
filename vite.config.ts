@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Les parties complètes simulées dépassent 5 s sur un PC lent.
+    testTimeout: 30_000,
   },
 });

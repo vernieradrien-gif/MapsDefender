@@ -1,9 +1,24 @@
+import type { StatId } from '../config';
+
 // Icônes SVG en ligne (aucune ressource externe).
 
 const svg = (body: string, viewBox = '0 0 24 24') =>
   `<svg viewBox="${viewBox}" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const icons = {
+  trophy: svg(
+    '<path d="M7 4h10v5a5 5 0 0 1-10 0z" fill="#ffc93c"/><path d="M7 5.5H3.8c0 3.4 1.3 5 3.8 5.2M17 5.5h3.2c0 3.4-1.3 5-3.8 5.2" fill="none" stroke="#b97f00" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<path d="M12 14v3.5M8 20h8" stroke="#b97f00" stroke-width="2.2" stroke-linecap="round"/>',
+  ),
+  gift: svg(
+    '<rect x="3.5" y="9" width="17" height="11.5" rx="2" fill="currentColor"/><path d="M12 9v11.5M3.5 13h17" stroke="#ffd25e" stroke-width="1.8"/>' +
+      '<path d="M12 8.5C9 8.5 7 7.3 7 5.6 7 3 11 3 12 8.5c1-5.5 5-5.5 5-2.9 0 1.7-2 2.9-5 2.9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  ),
+  video: svg('<rect x="2.5" y="5" width="19" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.8v6.4l5.2-3.2z" fill="currentColor"/>'),
+  crate: svg(
+    '<path d="M3 8l9-4.5L21 8v8.5L12 21l-9-4.5z" fill="#e0a65c"/><path d="M3 8l9 4.5L21 8M12 12.5V21" fill="none" stroke="#8a5a1c" stroke-width="1.5" stroke-linejoin="round"/>' +
+      '<path d="M7.5 5.8l9 4.5" stroke="#fff3dc" stroke-width="2.2"/>',
+  ),
   coin: svg(
     '<circle cx="12" cy="12" r="10" fill="#ffc93c"/><circle cx="12" cy="12" r="7" fill="#ffdb6e" stroke="#e8a920" stroke-width="1.6"/>' +
       '<path d="M10.2 9.2h3.6M10.2 14.8h3.6M12 7.8v8.4" stroke="#e8a920" stroke-width="1.6" stroke-linecap="round"/>',
@@ -66,6 +81,28 @@ export const icons = {
       '<circle cx="12" cy="12" r="6" fill="#ffdb6e" stroke="#e8a920" stroke-width="1.4"/><path d="M12 9v6M10 12h4" stroke="#e8a920" stroke-width="1.5" stroke-linecap="round"/>',
   ),
 };
+
+/** Médaille d'un succès : dorée une fois obtenu, grise avant ; le dessin dit de quoi il s'agit. */
+export function achievementIcon(stat: StatId, done: boolean): string {
+  const signs: Record<StatId, string> = {
+    kills: '<circle cx="12" cy="12" r="3"/><path d="M12 6.5v2M12 15.5v2M6.5 12h2M15.5 12h2M8.2 8.2l1.3 1.3M14.5 14.5l1.3 1.3M15.8 8.2l-1.3 1.3M9.5 14.5l-1.3 1.3"/>',
+    bosses: '<path d="M7 15.5V9l2.8 2.5L12 8l2.2 3.5L17 9v6.5z"/>',
+    bestWave: '<path d="M9 17V7.5h6.5l-1.6 2.3 1.6 2.3H9"/>',
+    perfectWaves: '<path d="M12 6.8l4.5 1.7v3.3c0 2.7-1.9 4.5-4.5 5.5-2.6-1-4.5-2.8-4.5-5.5V8.5z"/>',
+    towers: '<path d="M8 17h8M9.5 17v-5h5v5M12 12l4-4"/>',
+    upgrades: '<path d="M12 17V8M8.5 11.3L12 7.8l3.5 3.5"/>',
+    maxedTowers: '<path d="M12 7l1.5 3.2 3.5.4-2.6 2.4.7 3.5-3.1-1.7-3.1 1.7.7-3.5L7 10.6l3.5-.4z"/>',
+    calledWaves: '<path d="M7.5 8.5l4 3.5-4 3.5zM12.5 8.5l4 3.5-4 3.5z"/>',
+    games: '<path d="M9.5 8v8l6.5-4z"/>',
+    victories: '<path d="M9 7.5h6v3a3 3 0 0 1-6 0zM12 13.5V16M9.5 16.5h5"/>',
+    places: '<path d="M12 17.5s4-3.8 4-7a4 4 0 1 0-8 0c0 3.2 4 7 4 7z"/><circle cx="12" cy="10.5" r="1"/>',
+  };
+  const [face, edge, ink] = done ? ['#ffd25e', '#d79a14', '#5a3c00'] : ['#e6e8f0', '#b4b9c9', '#5a5f78'];
+  return svg(
+    `<circle cx="12" cy="12" r="10.5" fill="${face}" stroke="${edge}" stroke-width="1.5"/>` +
+      `<g fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${signs[stat]}</g>`,
+  );
+}
 
 /** Icône d'un dispositif sanitaire, même allure que sur la carte. */
 export function towerIcon(towerId: string): string {

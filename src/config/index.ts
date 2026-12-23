@@ -50,6 +50,12 @@ export interface WavesConfig {
   total: number;
   prepSeconds: number;
   interWaveSeconds: number;
+  /** Préparation avant la vague 1 de la toute première partie (s) : le temps du tutoriel. */
+  firstGamePrepSeconds: number;
+  /** Une pause toutes les N vagues : la suivante attend que le quartier soit dégagé (0 = jamais). */
+  breakEvery: number;
+  /** Durée de cette pause (s). */
+  breakSeconds: number;
   /** PV = PV de base × hpGrowth^(vague − 1). */
   hpGrowth: number;
   /** Nombre d'ennemis = (countBase + countPerWave × (vague − 1)) × facteur de carte. */
@@ -271,10 +277,45 @@ export interface AdsConfig {
   gemsMultiplier: number;
   /** Crédits gagnés multipliés pendant la vague boostée. */
   boostMultiplier: number;
+  /** Ravitaillement entre deux vagues : supplyBase + supplyPerWave × vagues lancées (crédits). */
+  supplyBase: number;
+  supplyPerWave: number;
+  /** Vagues à jouer avant un nouveau ravitaillement. */
+  supplyEvery: number;
+  /** Réparation de la base entre deux vagues : PV rendus, et nombre de fois par partie. */
+  repairHp: number;
+  repairMax: number;
+  /** Gemmes offertes contre une pub sur l'accueil, et nombre de fois par jour. */
+  dailyGems: number;
+  dailyGemsMax: number;
   /** Écart minimal entre deux interstitiels (s). */
   interstitialMinSeconds: number;
   /** Durée de la fausse publicité sur le web (s). */
   fakeAdSeconds: number;
+}
+
+/** Compteurs du joueur suivis par les succès (voir src/game/achievements.ts). */
+export const STAT_IDS = [
+  'kills',
+  'bosses',
+  'bestWave',
+  'perfectWaves',
+  'towers',
+  'upgrades',
+  'maxedTowers',
+  'calledWaves',
+  'games',
+  'victories',
+  'places',
+] as const;
+export type StatId = (typeof STAT_IDS)[number];
+
+/** Succès : atteint quand le compteur `stat` arrive à `goal` ; rapporte des gemmes une fois. */
+export interface AchievementConfig {
+  id: string;
+  stat: StatId;
+  goal: number;
+  gems: number;
 }
 
 export interface GameConfig {
@@ -293,6 +334,7 @@ export interface GameConfig {
   osm: OsmRulesConfig;
   places: PlacesConfig;
   progression: ProgressionConfig;
+  achievements: AchievementConfig[];
   ads: AdsConfig;
   debug: { startMoney: number };
 }
@@ -331,6 +373,9 @@ export function validateConfig(config: GameConfig): string[] {
   positive(w.total, 'waves.total');
   nonNegative(w.prepSeconds, 'waves.prepSeconds');
   nonNegative(w.interWaveSeconds, 'waves.interWaveSeconds');
+  nonNegative(w.firstGamePrepSeconds, 'waves.firstGamePrepSeconds');
+  nonNegative(w.breakEvery, 'waves.breakEvery');
+  positive(w.breakSeconds, 'waves.breakSeconds');
   positive(w.hpGrowth, 'waves.hpGrowth');
   positive(w.countBase, 'waves.countBase');
   nonNegative(w.countPerWave, 'waves.countPerWave');
@@ -436,7 +481,23 @@ export function validateConfig(config: GameConfig): string[] {
       errors.push(`progression.${u.id}.requires invalide`);
     }
   }
+  const achievementIds = new Set<string>();
+  for (const c of config.achievements) {
+    if (achievementIds.has(c.id)) errors.push(`succès en double : ${c.id}`);
+    achievementIds.add(c.id);
+    if (!STAT_IDS.includes(c.stat)) errors.push(`achievements.${c.id} : compteur inconnu ${c.stat}`);
+    positive(c.goal, `achievements.${c.id}.goal`);
+    nonNegative(c.gems, `achievements.${c.id}.gems`);
+  }
+
   const a = config.ads;
+  nonNegative(a.supplyBase, 'ads.supplyBase');
+  nonNegative(a.supplyPerWave, 'ads.supplyPerWave');
+  positive(a.supplyEvery, 'ads.supplyEvery');
+  positive(a.repairHp, 'ads.repairHp');
+  nonNegative(a.repairMax, 'ads.repairMax');
+  positive(a.dailyGems, 'ads.dailyGems');
+  nonNegative(a.dailyGemsMax, 'ads.dailyGemsMax');
   positive(a.continueHp, 'ads.continueHp');
   if (a.continueHp > config.base.hp) errors.push('ads.continueHp doit être <= base.hp');
   positive(a.gemsMultiplier, 'ads.gemsMultiplier');

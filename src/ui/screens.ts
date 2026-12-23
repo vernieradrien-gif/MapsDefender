@@ -1,6 +1,7 @@
-import { t } from '../i18n';
+import type { AchievementConfig } from '../config';
+import { formatNumber, t } from '../i18n';
 import { el, escapeHtml } from './dom';
-import { icons, viruses } from './icons';
+import { achievementIcon, icons, viruses } from './icons';
 
 /** Écran superposé (accueil, pause, fin de partie). */
 export class Overlay {
@@ -10,6 +11,9 @@ export class Overlay {
   constructor(parent: HTMLElement, className: string) {
     this.root = el('div', `overlay hidden ${className}`);
     this.panel = el('div', 'panel');
+    this.panel.setAttribute('role', 'dialog');
+    this.panel.setAttribute('aria-modal', 'true');
+    this.panel.tabIndex = -1;
     this.root.append(this.panel);
     parent.append(this.root);
   }
@@ -19,7 +23,13 @@ export class Overlay {
   }
 
   show(): void {
+    const wasHidden = !this.visible;
     this.root.classList.remove('hidden');
+    // Le lecteur d'écran et le clavier entrent dans l'écran ouvert, en haut.
+    if (wasHidden) {
+      this.panel.scrollTop = 0;
+      this.panel.focus({ preventScroll: true });
+    }
   }
 
   hide(): void {
@@ -35,6 +45,32 @@ export class Overlay {
   }
 }
 
+/** Délai (ms) pour confirmer une action qui efface quelque chose. */
+const CONFIRM_MS = 3500;
+
+/** Action irréversible : le premier appui demande confirmation, le second (dans les 3,5 s) agit. */
+export function armConfirm(node: HTMLButtonElement, confirmLabel: string, onConfirm: () => void): void {
+  const label = node.querySelector('span') ?? node;
+  const initial = label.textContent ?? '';
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const disarm = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    label.textContent = initial;
+    node.classList.remove('armed');
+  };
+  node.addEventListener('click', () => {
+    if (timer) {
+      disarm();
+      onConfirm();
+      return;
+    }
+    label.textContent = confirmLabel;
+    node.classList.add('armed');
+    timer = setTimeout(disarm, CONFIRM_MS);
+  });
+}
+
 export class PauseScreen extends Overlay {
   constructor(
     parent: HTMLElement,
@@ -44,16 +80,21 @@ export class PauseScreen extends Overlay {
     onHome: () => void,
   ) {
     super(parent, 'overlay-pause');
+    const restart = this.button(t('pause.restart'), 'button-secondary button-wide', () => {});
+    armConfirm(restart, t('pause.restartConfirm'), onRestart);
     this.panel.append(
       el('h2', 'title', escapeHtml(t('pause.title'))),
-      this.button(t('pause.resume'), 'button-primary button-large', onResume),
-      this.button(t('pause.restart'), 'button-secondary', onRestart),
-      this.button(t('pause.moveBase'), 'button-secondary', onMoveBase),
-      this.button(t('pause.home'), 'button-secondary', onHome),
+      this.button(t('pause.resume'), 'button-primary button-large button-wide', onResume),
+      this.button(t('pause.home'), 'button-secondary button-wide', onHome),
       el('p', 'tagline small', escapeHtml(t('pause.saved'))),
+      restart,
+      this.button(t('pause.moveBase'), 'button-secondary button-wide', onMoveBase),
     );
   }
 }
+
+/** Succès détaillés sur l'écran de fin ; au-delà, « et n autres ». */
+const MAX_END_ACHIEVEMENTS = 2;
 
 export interface EndResult {
   victory: boolean;
@@ -68,6 +109,13 @@ export interface EndResult {
   canRevive: boolean;
   /** « Doubler les gemmes » est proposé (une fois par partie). */
   canDouble: boolean;
+  /** PV rendus par « Continuer », multiplicateur de « Doubler ». */
+  reviveHp: number;
+  gemsFactor: number;
+  /** Record battu sur cette carte. */
+  newRecord: boolean;
+  /** Succès débloqués pendant la partie. */
+  achievements: { name: string; config: AchievementConfig }[];
 }
 
 export interface EndHandlers {
@@ -98,21 +146,32 @@ export class EndScreen extends Overlay {
     const subtitle = r.victory
       ? t('end.victoryText', { total: r.totalWaves })
       : t('end.defeatText', { wave: r.wave });
+    // Les plus gros succès seulement : les boutons doivent rester visibles sans défiler.
+    const ranked = [...r.achievements].sort((a, b) => b.config.gems - a.config.gems);
+    const shown = ranked.length > MAX_END_ACHIEVEMENTS + 1 ? ranked.slice(0, MAX_END_ACHIEVEMENTS) : ranked;
+    const others = ranked.length - shown.length;
     this.root.classList.toggle('victory', r.victory);
     this.root.classList.toggle('defeat', !r.victory);
     this.content.innerHTML =
       `<div class="mascots">${r.victory ? icons.base.replace('<svg', '<svg class="end-base"') : viruses.join('')}</div>` +
       `<h2 class="title">${escapeHtml(t(r.victory ? 'end.victory' : 'end.defeat'))}</h2>` +
       `<p class="tagline">${escapeHtml(subtitle)}</p>` +
-      `<div class="end-score"><span>${escapeHtml(t('end.score'))}</span><strong>${r.score}</strong></div>` +
+      `<div class="end-score"><span>${escapeHtml(t('end.score'))}</span><strong>${formatNumber(r.score)}</strong>` +
+      (r.newRecord ? `<em class="end-record">${escapeHtml(t('end.newRecord'))}</em>` : '') +
+      '</div>' +
       row(t('end.wave'), t('hud.waveValue', { current: r.wave, total: r.totalWaves })) +
-      row(t('end.kills'), r.kills) +
-      row(t('end.baseHp'), r.baseHp) +
-      `<div class="end-gems">${icons.gem}<strong>${escapeHtml(t('end.gems', { gems: r.gems }))}</strong></div>`;
+      row(t('end.kills'), formatNumber(r.kills)) +
+      (r.victory ? row(t('end.baseHp'), r.baseHp) : '') +
+      `<div class="end-gems">${icons.gem}<strong>${escapeHtml(t('end.gems', { gems: r.gems }))}</strong></div>` +
+      (r.achievements.length > 0
+        ? `<ul class="end-achievements">${shown
+            .map((a) => `<li>${achievementIcon(a.config.stat, true)}<span>${escapeHtml(a.name)}</span><strong>${icons.gem}+${a.config.gems}</strong></li>`)
+            .join('')}${others > 0 ? `<li class="end-more">${escapeHtml(t('end.moreAchievements', { count: others }))}</li>` : ''}</ul>`
+        : '');
     const h = this.handlers;
     this.actions.replaceChildren();
-    if (r.canRevive) this.actions.append(this.adButton(t('end.revive'), 'button-primary button-large', h.onRevive));
-    if (r.canDouble && r.gems > 0) this.actions.append(this.adButton(t('end.double'), 'button-gold', h.onDouble));
+    if (r.canRevive) this.actions.append(this.adButton(t('end.revive', { hp: r.reviveHp }), 'button-primary button-large', h.onRevive));
+    if (r.canDouble && r.gems > 0) this.actions.append(this.adButton(t('end.double', { factor: r.gemsFactor }), 'button-gold', h.onDouble));
     this.actions.append(
       this.button(t('end.replay'), r.canRevive ? 'button-secondary' : 'button-primary button-large', h.onReplay),
     );
@@ -124,8 +183,8 @@ export class EndScreen extends Overlay {
 
   /** Bouton qui lance une pub récompensée (mention « pub » visible). */
   private adButton(label: string, className: string, onClick: () => void): HTMLButtonElement {
-    const b = this.button(label, className, onClick);
-    b.append(el('span', 'ad-tag', escapeHtml(t('ad.tag'))));
+    const b = this.button('', className, onClick);
+    b.append(el('span', '', escapeHtml(label)), el('span', 'ad-tag', `${icons.video}${escapeHtml(t('ad.tag'))}`));
     return b;
   }
 }

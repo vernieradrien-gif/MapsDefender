@@ -21,6 +21,13 @@ describe('i18n', () => {
       expect(hasKey(`tower.${tower.id}.role`)).toBe(true);
     }
     for (const enemy of config.enemies) expect(hasKey(`enemy.${enemy.id}.name`)).toBe(true);
+    const names = new Set<string>();
+    for (const a of config.achievements) {
+      expect(hasKey(`achievement.${a.id}.name`), a.id).toBe(true);
+      names.add(t(`achievement.${a.id}.name`));
+      expect(hasKey(`achievement.stat.${a.stat}${a.goal === 1 ? '.one' : ''}`), a.id).toBe(true);
+    }
+    expect(names.size).toBe(config.achievements.length);
     for (const u of config.progression.upgrades) {
       expect(hasKey(`upgrade.${u.id}.name`)).toBe(true);
       expect(hasKey(`upgrade.${u.id}.desc`)).toBe(true);

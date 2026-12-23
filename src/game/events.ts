@@ -3,8 +3,11 @@
  * l'interface. La simulation ne sait pas qui les écoute.
  */
 export type GameEvent =
-  | { type: 'waveStarted'; wave: number; boss: boolean }
+  /** `called` : lancée en avance par le joueur. */
+  | { type: 'waveStarted'; wave: number; boss: boolean; called: boolean }
   | { type: 'waveCleared'; wave: number; bonus: number }
+  /** Quartier dégagé après une série de vagues : pause avant la suivante. */
+  | { type: 'breakStarted'; wave: number; seconds: number }
   | { type: 'towerPlaced'; towerId: number; slotId: number; towerType: string }
   | { type: 'towerUpgraded'; towerId: number; level: number; cost: number }
   | { type: 'towerSold'; towerId: number; slotId: number; refund: number; x: number; y: number }

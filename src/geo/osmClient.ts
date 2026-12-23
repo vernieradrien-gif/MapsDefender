@@ -8,17 +8,24 @@ import type { LatLon } from './projection';
 
 export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 
-// Diagnostic du 8/11/2026 (navigateur de téléphone, scripts/check-servers.ts) :
-// OpenStreetMap France répond en 1 à 8 s (monde entier : mêmes rues que le
-// serveur principal à Paris, Bruxelles, New York, Tokyo), le serveur principal
-// en 25 à 50 s (ou « at capacity »), VK Maps en 15 à 20 s ou 504,
-// private.coffee jamais (gardé en dernier recours).
-export const OVERPASS_MIRRORS = [
+// Serveurs publics utilisables par un jeu financé par la publicité. Le serveur
+// principal (overpass-api.de) n'en fait plus partie : ses règles excluent les
+// applis commerciales. OpenStreetMap France (« any purpose », 1 à 8 s au
+// diagnostic du 8/11/2026), puis private.coffee (usage commercial autorisé),
+// puis VK Maps (« any project »). La liste peut être changée sans nouvelle
+// version de l'appli : voir servers.ts.
+export const OVERPASS_MIRRORS: readonly string[] = [
   'https://overpass.openstreetmap.fr/api/interpreter',
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
-] as const;
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+export interface OsmServers {
+  nominatim: string;
+  overpass: readonly string[];
+}
+
+export const DEFAULT_SERVERS: OsmServers = { nominatim: NOMINATIM_URL, overpass: OVERPASS_MIRRORS };
 
 /** Progression d'un téléchargement Overpass, pour l'écran de chargement. */
 export type OverpassProgress = { kind: 'attempt'; attempt: number; round: number } | { kind: 'pause'; seconds: number };
@@ -84,6 +91,8 @@ export function overpassFailure(text: string): string | null {
 
 export class OsmClient {
   private lastNominatim = -Infinity;
+  /** Serveurs utilisés (remplaçables à distance, servers.ts). */
+  servers: OsmServers = DEFAULT_SERVERS;
 
   constructor(
     private readonly http: HttpClient,
@@ -102,7 +111,7 @@ export class OsmClient {
     this.lastNominatim = this.now();
     const query = new URLSearchParams({ ...params, format: 'jsonv2', addressdetails: '1', 'accept-language': 'fr' });
     try {
-      return JSON.parse(await this.http.getText(`${NOMINATIM_URL}/${path}?${query}`, { signal, timeoutMs: this.timeoutMs }));
+      return JSON.parse(await this.http.getText(`${this.servers.nominatim}/${path}?${query}`, { signal, timeoutMs: this.timeoutMs }));
     } catch (error) {
       if (signal.aborted) throw abortError();
       throw new OsmError('network', `Nominatim : ${describe(error)}`);
@@ -159,6 +168,7 @@ export class OsmClient {
     errors: string[],
     onProgress?: (progress: OverpassProgress) => void,
   ): Promise<string | null> {
+    const mirrors = this.servers.overpass;
     return new Promise((resolve, reject) => {
       const requests = new AbortController();
       let next = 0;
@@ -177,12 +187,12 @@ export class OsmClient {
       const launch = () => {
         clearTimeout(hedge);
         if (done) return;
-        if (next >= OVERPASS_MIRRORS.length) {
+        if (next >= mirrors.length) {
           if (running === 0) finish(() => resolve(null));
           return;
         }
         const attempt = next++;
-        const mirror = OVERPASS_MIRRORS[attempt]!;
+        const mirror = mirrors[attempt]!;
         running++;
         onProgress?.({ kind: 'attempt', attempt, round });
         hedge = setTimeout(launch, this.config.overpassHedgeDelay * 1000);

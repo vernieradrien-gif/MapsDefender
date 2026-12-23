@@ -1,3 +1,5 @@
+import { STAT_IDS } from '../config';
+import { emptyStats, type PlayerStats } from '../game/achievements';
 import type { GameSnapshot } from '../game/game';
 import type { UpgradeLevels } from '../game/progression';
 import { readJSON, removeKey, writeJSON } from './index';
@@ -16,15 +18,30 @@ export interface MapRecord {
   lastPlayed: string;
 }
 
+export interface Settings {
+  speedIndex: number;
+  mapId: string;
+  sound: boolean;
+  vibration: boolean;
+  /** Le tutoriel de la première partie est terminé ou passé. */
+  tutorialDone: boolean;
+}
+
 export interface Progress {
   version: typeof PROGRESS_VERSION;
   gems: number;
   upgrades: UpgradeLevels;
   /** Records par lieu (identifiant de carte). */
   records: Record<string, MapRecord>;
-  settings: { speedIndex: number; mapId: string };
-  /** Rythme des interstitiels : dernier affiché (ms) et parties du jour. */
-  ads: { lastInterstitialAt: number; day: string; gamesToday: number };
+  /** Compteurs et succès débloqués (identifiants). */
+  stats: PlayerStats;
+  achievements: string[];
+  settings: Settings;
+  /**
+   * Rythme des interstitiels (dernier affiché en ms, parties du jour) et
+   * gemmes offertes contre une pub sur l'accueil (jour et nombre de fois).
+   */
+  ads: { lastInterstitialAt: number; day: string; gamesToday: number; dailyDay: string; dailyCount: number };
 }
 
 export interface SavedGame {
@@ -43,8 +60,10 @@ export function defaultProgress(): Progress {
     gems: 0,
     upgrades: {},
     records: {},
-    settings: { speedIndex: 0, mapId: 'villagexpo' },
-    ads: { lastInterstitialAt: 0, day: '', gamesToday: 0 },
+    stats: emptyStats(),
+    achievements: [],
+    settings: { speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, tutorialDone: false },
+    ads: { lastInterstitialAt: 0, day: '', gamesToday: 0, dailyDay: '', dailyCount: 0 },
   };
 }
 
@@ -81,16 +100,38 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
       };
     }
   }
+  readStats(p, raw);
   if (isRecord(raw.settings)) {
     p.settings.speedIndex = Math.max(0, Math.floor(num(raw.settings.speedIndex, 0)));
     p.settings.mapId = str(raw.settings.mapId, p.settings.mapId);
+    p.settings.sound = raw.settings.sound !== false;
+    p.settings.vibration = raw.settings.vibration !== false;
+    p.settings.tutorialDone = raw.settings.tutorialDone === true;
   }
   if (isRecord(raw.ads)) {
     p.ads.lastInterstitialAt = num(raw.ads.lastInterstitialAt, 0);
     p.ads.day = str(raw.ads.day, '');
     p.ads.gamesToday = Math.max(0, num(raw.ads.gamesToday, 0));
+    p.ads.dailyDay = str(raw.ads.dailyDay, '');
+    p.ads.dailyCount = Math.max(0, num(raw.ads.dailyCount, 0));
   }
+  // Un joueur qui a déjà des records connaît le jeu.
+  if (Object.keys(p.records).length > 0) p.settings.tutorialDone = true;
   return p;
+}
+
+/** Compteurs et succès ; avant la version 1.0, ce que les records permettent de retrouver. */
+function readStats(p: Progress, raw: Record<string, unknown>): void {
+  const saved = isRecord(raw.stats) ? raw.stats : {};
+  for (const id of STAT_IDS) p.stats[id] = Math.max(0, Math.floor(num(saved[id], 0)));
+  const records = Object.values(p.records);
+  p.stats.places = Math.max(p.stats.places, records.length);
+  p.stats.games = Math.max(p.stats.games, records.reduce((sum, r) => sum + r.plays, 0));
+  // Le record compte la vague atteinte : les précédentes sont donc terminées.
+  p.stats.bestWave = Math.max(p.stats.bestWave, ...records.map((r) => r.bestWave - 1));
+  if (Array.isArray(raw.achievements)) {
+    p.achievements = [...new Set(raw.achievements.filter((id): id is string => typeof id === 'string'))];
+  }
 }
 
 export function loadProgress(): Progress {
@@ -148,10 +189,10 @@ const fromBase64Url = (code: string) => {
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 };
 
-/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records). */
+/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records, succès). */
 export function exportProgress(p: Progress): string {
-  const { gems, upgrades, records } = p;
-  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records }));
+  const { gems, upgrades, records, stats, achievements } = p;
+  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records, stats, achievements }));
   return `${CODE_PREFIX}.${body}.${checksum(body)}`;
 }
 

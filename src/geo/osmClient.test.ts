@@ -95,9 +95,10 @@ describe('recherche d’adresse (Nominatim)', () => {
 });
 
 describe('téléchargement (Overpass)', () => {
-  it('OpenStreetMap France en tête (le plus rapide au diagnostic), le serveur principal ensuite', () => {
+  it('OpenStreetMap France en tête (le plus rapide au diagnostic), le suivant ensuite', () => {
     expect(OVERPASS_MIRRORS[0]).toBe('https://overpass.openstreetmap.fr/api/interpreter');
-    expect(OVERPASS_MIRRORS[1]).toBe('https://overpass-api.de/api/interpreter');
+    // Ses règles excluent les applis commerciales (publicités).
+    expect(OVERPASS_MIRRORS.some((url) => url.includes('overpass-api.de'))).toBe(false);
   });
 
   it('essaie les miroirs l’un après l’autre', async () => {
@@ -150,7 +151,7 @@ describe('téléchargement (Overpass)', () => {
       getText: () => Promise.reject(new Error('inutile')),
       postForm: (url, _form, { signal }) =>
         new Promise((resolve, reject) => {
-          const i = OVERPASS_MIRRORS.indexOf(url as (typeof OVERPASS_MIRRORS)[number]);
+          const i = OVERPASS_MIRRORS.indexOf(url);
           const delay = delays[i];
           let settled = false;
           const timer =

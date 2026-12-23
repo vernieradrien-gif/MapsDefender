@@ -52,7 +52,7 @@ describe('partie : vagues', () => {
     expect(game.wavesLaunched).toBe(0);
     run(game, 0.2);
     expect(game.wavesLaunched).toBe(1);
-    expect(eventsOf(game.drainEvents(), 'waveStarted')).toEqual([{ type: 'waveStarted', wave: 1, boss: false }]);
+    expect(eventsOf(game.drainEvents(), 'waveStarted')).toEqual([{ type: 'waveStarted', wave: 1, boss: false, called: false }]);
   });
 
   it('« Vague suivante » lance la vague immédiatement, puis attend la fin des apparitions', () => {

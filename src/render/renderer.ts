@@ -15,6 +15,8 @@ import { theme } from './theme';
 export interface RenderState {
   /** Emplacement dont le menu de construction est ouvert. */
   selectedSlotId: number | null;
+  /** Toit montré par le tutoriel. */
+  hintSlotId?: number | null;
   /** Tourelle dont la portée est affichée. */
   selectedTowerId: number | null;
   /** Portée après la prochaine amélioration (cercle en pointillés), si le menu est ouvert. */
@@ -216,6 +218,8 @@ export class Renderer {
       if (p.x < -20 || p.y < -20 || p.x > this.width + 20 || p.y > this.height + 20) continue;
       drawSlotMarker(ctx, p.x, p.y, u, time, selected);
     }
+    const hint = state.hintSlotId == null ? undefined : game.map.slots.find((s) => s.id === state.hintSlotId);
+    if (hint) this.drawHint(this.slotScreen(hint), time);
 
     const slotsById = new Map(game.map.slots.map((s) => [s.id, s]));
     const towers = [...game.towers].sort((a, b) => a.y - b.y);
@@ -285,6 +289,28 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Tutoriel : un anneau et une flèche montrent où toucher. */
+  private drawHint(p: { x: number; y: number }, time: number): void {
+    const ctx = this.ctx;
+    const u = this.unit;
+    const k = 0.5 + 0.5 * Math.sin(time * 4);
+    const tip = p.y - (24 + 8 * k) * u;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, (17 + 4 * k) * u, 0, Math.PI * 2);
+    ctx.moveTo(p.x, tip - 26 * u);
+    ctx.lineTo(p.x, tip);
+    ctx.moveTo(p.x - 9 * u, tip - 9 * u);
+    ctx.lineTo(p.x, tip);
+    ctx.lineTo(p.x + 9 * u, tip - 9 * u);
+    for (const [color, width] of [['#ffffff', 9], [theme.hint, 5]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * u;
+      ctx.stroke();
+    }
   }
 
   /** Champs actifs des purificateurs. */
