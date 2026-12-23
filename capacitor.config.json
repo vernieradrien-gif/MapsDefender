@@ -2,6 +2,13 @@
   "appId": "io.github.vernieradrien.streetdefense",
   "appName": "StreetDefense",
   "webDir": "dist",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "LIGHT"
+    }
+  },
   "android": {
     "backgroundColor": "#d3e6b5"
   }

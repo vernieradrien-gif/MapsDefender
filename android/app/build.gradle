@@ -1,5 +1,23 @@
 apply plugin: 'com.android.application'
 
+// Version unique : celle de package.json. 1.2.3 donne le code 10203, qui doit
+// augmenter à chaque envoi sur le Play Store.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version as String
+def (major, minor, patch) = appVersion.tokenize('.').collect { it as int }
+def appVersionCode = major * 10000 + minor * 100 + patch
+
+// Identifiant d'application AdMob : celui de TEST de Google, sauf si la
+// construction de publication fournit le vrai (variable ADMOB_APP_ID).
+def admobAppId = System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713'
+
+// Clé d'envoi du Play Store : jamais dans le dépôt. Décrite dans
+// android/keystore.properties (ignoré par git) ou par des variables d'environnement.
+def uploadKey = new Properties()
+def uploadKeyFile = rootProject.file('keystore.properties')
+if (uploadKeyFile.exists()) uploadKeyFile.withInputStream { uploadKey.load(it) }
+def keyValue = { String name, String env -> System.getenv(env) ?: uploadKey.getProperty(name) }
+def uploadStore = keyValue('storeFile', 'UPLOAD_KEYSTORE')
+
 android {
     namespace = "io.github.vernieradrien.streetdefense"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +25,9 @@ android {
         applicationId "io.github.vernieradrien.streetdefense"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersion
+        manifestPlaceholders = [admobAppId: admobAppId]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -26,12 +45,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (uploadStore) {
+            upload {
+                storeFile rootProject.file(uploadStore)
+                storePassword keyValue('storePassword', 'UPLOAD_STORE_PASSWORD')
+                keyAlias keyValue('keyAlias', 'UPLOAD_KEY_ALIAS')
+                keyPassword keyValue('keyPassword', 'UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
+            // Sans clé d'envoi, le fichier est construit mais non signé (refusé par le Play Store).
+            if (uploadStore) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -4,7 +4,7 @@
 #   https://github.com/vernieradrien-gif/MapsDefender/releases/download/apk/streetdefense.apk
 #   Il reste aussi dans l'onglet Actions, rubrique « Artifacts » de l'exécution.
 # - APK « debug » : signé avec la clé de débogage fixe du dépôt (mises à jour
-#   sans désinstaller), pas destiné au Play Store (signature de publication au jalon 6).
+#   sans désinstaller), pas destiné au Play Store (voir docs/publication.md).
 name: APK Android
 
 on:
@@ -40,11 +40,11 @@ jobs:
       - name: Copie dans le projet Android
         run: npx cap sync android
 
-      - name: Construction de l'APK (debug)
+      - name: Construction de l'APK (debug) et contrôle du paquet Play Store (non signé)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug bundleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
