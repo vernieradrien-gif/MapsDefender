@@ -4,7 +4,9 @@ Tower defense mobile (portrait, une main) joué dans les rues d'un vrai quartier
 Des **virus** stylisés entrent dans le quartier par toutes les rues qui y mènent ; tu les neutralises avec des **dispositifs sanitaires** installés sur les toits, pour protéger le **bâtiment central**.
 Cahier des charges complet : [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md).
 
-**État : jalon 4.** On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). Quatre dispositifs, cinq virus, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
+**État : version 1.0.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). 28 succès, tutoriel, bonus contre publicité facultative, sons et vibrations.
+
+ On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). Quatre dispositifs, cinq virus, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
 
 Données cartographiques **© OpenStreetMap contributors**, sous licence [ODbL](https://www.openstreetmap.org/copyright).
 
@@ -33,7 +35,7 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 - **Accueil** : touche une des cartes récentes (avec ton record), puis **Jouer**. Si une partie est en cours, **Reprendre la partie** la relance à la dernière vague terminée.
 - **Choisir un lieu** : tape une adresse, une rue ou un lieu, touche **Chercher**, puis le bon résultat ; ou touche **Ma position**. Choisis le rayon du quartier (300, 400 ou 500 m). Le jeu télécharge les rues et les bâtiments, construit la carte, puis montre l'**aperçu du tracé** (rues, itinéraires des virus, entrées, base) : touche **Jouer ici**. Les cartes créées restent sur l'appareil et se rouvrent sans réseau. **Quartier imaginaire** crée un quartier inventé, même hors connexion.
 - Avec une adresse précise (avec un numéro connu d'OpenStreetMap), la base est le bâtiment à cette adresse ; sinon, le bâtiment le plus imposant du quartier. Sur l'aperçu, **Choisir la base** affiche la carte en plein écran : zoome et touche ta maison, la carte est refaite autour d'elle.
-- Tu as 10 s de préparation avant la vague 1.
+- À la première partie, un **tutoriel** te guide en trois gestes. Ensuite, tu as 10 s de préparation avant la vague 1.
 - **Zoom** : pince avec deux doigts, ou utilise les boutons **+ / −** en bas à droite ; fais glisser un doigt pour déplacer la carte.
 - Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un menu en arc propose les 4 dispositifs. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
 - **Déplacer la base** : avant la première vague (bouton en bas à gauche), depuis la pause (la partie recommence) ou depuis l'aperçu d'un lieu, la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les virus prennent alors de nouveaux chemins.
@@ -46,11 +48,13 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 - Les virus arrivent **de l'extérieur de la carte**, par toutes les rues qui entrent dans le quartier (un **cercle rouge** marque chaque entrée), et empruntent toutes les rues jusqu'à la **base** (toit bleu-vert à croix blanche, avec sa jauge de PV). Chaque virus qui l'atteint lui retire des PV (1 à 5 selon le virus). La base a 20 PV.
 - Les virus : **Virus** (rouge), **Variant** (orange, rapide), **Amas** (violet, résistant), **Blindé** (gris-bleu, lent, gros dégâts à la base) et, toutes les 10 vagues, le **Méga-virus**, qui se divise en 3 Amas quand on le neutralise.
 - Chaque virus neutralisé rapporte des crédits ; chaque vague terminée rapporte un bonus de 10 + 2 × numéro de vague.
-- Entre deux vagues, le bouton **×2 crédits · pub** double les gains de la vague suivante contre une publicité.
+- **Toutes les 5 vagues**, une pause : la vague suivante attend que le quartier soit vide, puis 15 s.
+- **Bonus** (bouton visible quand aucun virus n'est en jeu) : contre une publicité facultative, crédits ×2 pour la vague suivante, ravitaillement en crédits, ou réparation de la base. Le jeu attend pendant ton choix.
+- **Succès** (accueil) : 28 objectifs avec leur progression ; chacun rapporte des gemmes. **Gemmes du jour** : jusqu'à 3 vidéos facultatives par jour.
 - **Vague suivante** lance la prochaine vague sans attendre ; **x1 / x2 / x3** change la vitesse ; **⏸** met en pause (et permet de revenir à l'accueil, la partie est gardée).
 - Victoire après la vague 30, défaite si la base n'a plus de PV. En cas de défaite, **Continuer** (une fois par partie, contre une publicité) remet la base à 10 PV.
 - En fin de partie, tu gagnes des **gemmes** selon ton score (**Doubler** contre une publicité). Elles s'échangent sur l'écran **Améliorations** contre des bonus permanents.
-- **Paramètres** : code texte pour copier ta progression sur un autre appareil, réinitialisation, politique de confidentialité.
+- **Paramètres** : son, vibrations, code texte pour copier ta progression sur un autre appareil, réinitialisation, politique de confidentialité.
 - Sur Android, le bouton **Retour** met en pause ou ferme le menu ouvert ; il quitte l'appli seulement depuis l'accueil.
 
 ## Développement
@@ -63,6 +67,9 @@ npm run build      # vérification TypeScript (code et scripts) + build de produ
 npm run import-map # réimporte Villagexpo depuis OpenStreetMap (--offline : rejoue la dernière réponse)
 npm run simulate   # parties automatiques sur 20 quartiers types + Villagexpo (équilibrage)
 npm run captures   # captures Playwright (Pixel 7) dans docs/captures/ et mesure de fluidité
+npm run release    # paquet signé pour le Play Store (voir docs/publication.md)
+npm run store-assets   # icônes Android et images de la fiche
+npm run captures-store # captures 1080 × 1920 de la fiche (store/captures/)
 npm run test-places # essai sur 20 adresses variées (réseau) → docs/essai-adresses.md ; --offline rejoue
 npx tsx scripts/check-servers.ts # diagnostic : Nominatim et serveurs Overpass vus d'un navigateur de téléphone sur le site publié
 ```
@@ -91,10 +98,12 @@ src/
   render/   Canvas 2D pseudo-3D : caméra (zoom), ville, virus, dispositifs, effets
   ui/       HUD, gestes (pincer, glisser), menus radiaux, écrans d'accueil, améliorations, paramètres, fin de partie
   ads/      interface des publicités : AdMob (Android, identifiants de test) ou fausse publicité (web), règles de rythme
+  audio/    sons synthétisés et vibrations
   storage/  localStorage protégé, progression versionnée, partie sauvegardée, cartes en cache (IndexedDB)
   config/   balance.json : tout l'équilibrage et les règles de carte (documenté dans src/config/README.md)
   i18n/     textes (fr.json)
-public/     confidentialite.html (politique de confidentialité)
+public/     confidentialite.html (politique de confidentialité), servers.json (serveurs de cartes, modifiable sans nouvelle version)
+store/      fiche Play Store : textes, icône, bannière, captures
 android/    projet Android généré par Capacitor
 scripts/    import-osm.ts, simulate.ts, captures.ts, test-places.ts (lancés avec tsx)
 docs/       cahier des charges, captures d'écran
@@ -105,6 +114,18 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 ## Décisions prises
 
 Choix faits sans validation explicite, à revoir si besoin.
+
+### Version 1.0.0 : préparation du Play Store (décembre 2026)
+
+- **Succès internes au jeu**, pas ceux de Google Play Jeux : ils marchent hors ligne, sur le web, sans compte ni service en plus. 28 succès, 482 gemmes au total. Les records déjà faits comptent.
+- **Pauses toutes les 5 vagues** : les vagues se chevauchaient, donc les bonus n'étaient presque jamais proposables sans enfreindre « jamais de pub pendant une vague ». Équilibrage revérifié sur les 20 cartes types : joueur moyen vague 14,2 (cible 12 à 15), bon joueur 26,6 (15 % de victoires). Les bonus publicitaires ne sont pas comptés dans la simulation.
+- **Gemmes et bonus par publicité limités** (`ads` dans `balance.json`) pour que le jeu reste gagnable sans rien regarder.
+- **Identifiants AdMob** : le dépôt, le site et l'APK de test n'utilisent que ceux de **test**. Les vrais viennent d'un fichier local ignoré par git, au moment de `npm run release`, qui refuse un jeu incomplet ou mélangé.
+- **Clé d'envoi** : créée et gardée par toi, jamais dans le dépôt.
+- **Serveurs de cartes** : overpass-api.de est retiré, car ses règles excluent presque tous les usages commerciaux. Restent OpenStreetMap France, private.coffee et VK Maps (Russie, dernier secours, indiqué dans la politique de confidentialité). La liste est lue dans `public/servers.json` : on peut en changer sans nouvelle version.
+- **Public visé : 13 ans et plus**, pour ne pas dépendre des règles « Familles » de Google.
+- **Croix bleu-vert ou blanche** partout : la croix rouge sur fond blanc est un emblème protégé par la loi.
+- **Pas fait** (jalon 5 du cahier des charges) : lien « Défier un ami », image de score, version web installable. Rien de cela n'est exigé par le Play Store.
 
 ### Serveurs de cartes et APK (novembre 2026)
 
@@ -143,7 +164,7 @@ Choix faits sans validation explicite, à revoir si besoin.
 - **Android** : permissions de localisation déclarées (demandées seulement à l'appui sur **Ma position**).
 - **Version** : 0.4.0.
 - **Essai sur 20 adresses** (critère du jalon, `npm run test-places`, détail dans [`docs/essai-adresses.md`](docs/essai-adresses.md)) : **17 cartes réelles jouables**, 2 lieux remplacés par un quartier imaginaire avec un message (aéroport Charles-de-Gaulle : presque que des autoroutes et des voies de service ; Mont-Saint-Michel : ruelles piétonnes, 19 emplacements possibles sur 25 même à 600 m), et un message « adresse introuvable ». Aucune partie injouable. Grandes villes (Paris avec la base à l'adresse, Lyon, Marseille, Toulouse, Bordeaux, Montpellier, Bruxelles), quartier d'affaires (La Défense, zone agrandie à 500 m), centre historique (Carcassonne, Strasbourg agrandi à 500 m), village perché (Gordes), montagne (Chamonix), île (Sein), village rural (Millevaches, agrandi à 500 m). Construction : 0,1 à 1,2 s ; téléchargement : 30 à 230 s ce jour-là, serveurs saturés. « Grand Place, Lille » donne d'abord la Grand Place de Tourcoing : dans l'appli, le joueur choisit parmi les résultats (le script prend toujours le premier).
-- **À décider avant la publication (jalon 6) : règles d'usage d'Overpass.** Le serveur principal (overpass-api.de, géré par l'association FOSSGIS) demande d'identifier l'appli (fait : User-Agent sur Android, adresse du site sur le web), de rester sous environ 10 000 requêtes par jour pour l'ensemble des joueurs, et de passer par un serveur à soi ou payant pour un usage commercial ; il déconseille aussi de servir une appli grand public uniquement avec les serveurs publics, et de les appeler depuis des plateformes de déploiement rapide d'applis générées par IA (il cite lovable.app et netlify.app ; le jeu est sur GitHub Pages). Avec des publicités réelles, le jeu deviendrait un usage commercial. Pistes compatibles avec le « 0 € » : cartes de grandes villes précalculées dans le dépôt (prévu par le cahier des charges), cache sur l'appareil (fait), ou une offre gratuite avec clé (NextGIS, Overpass.ch : 10 000 requêtes par mois), qui demande un compte. Pour les tests actuels (quelques requêtes, publicités de test), l'usage reste modeste.
+- **Décidé en version 1.0.0 (voir plus haut) : règles d'usage d'Overpass.** Le serveur principal (overpass-api.de, géré par l'association FOSSGIS) demande d'identifier l'appli (fait : User-Agent sur Android, adresse du site sur le web), de rester sous environ 10 000 requêtes par jour pour l'ensemble des joueurs, et de passer par un serveur à soi ou payant pour un usage commercial ; il déconseille aussi de servir une appli grand public uniquement avec les serveurs publics, et de les appeler depuis des plateformes de déploiement rapide d'applis générées par IA (il cite lovable.app et netlify.app ; le jeu est sur GitHub Pages). Avec des publicités réelles, le jeu deviendrait un usage commercial. Pistes compatibles avec le « 0 € » : cartes de grandes villes précalculées dans le dépôt (prévu par le cahier des charges), cache sur l'appareil (fait), ou une offre gratuite avec clé (NextGIS, Overpass.ch : 10 000 requêtes par mois), qui demande un compte. Pour les tests actuels (quelques requêtes, publicités de test), l'usage reste modeste.
 - **Écart : « carte jouable en moins de 8 s sur 4G » n'est pas tenu aujourd'hui.** La construction prend moins d'une seconde (Bruxelles : 0,6 s pour 2,5 Mo de données) et une carte déjà enregistrée s'ouvre tout de suite ; mais le téléchargement dépend des serveurs Overpass publics, surchargés en octobre 2026. Le 25/10 au soir, ils n'ont pas répondu pendant des heures ; le 26/10, chaque carte a demandé de 30 s à près de 4 min. L'écran de chargement montre où on en est et propose Annuler, puis Réessayer ou un quartier imaginaire. Une carte rapide demanderait des cartes précalculées ou un serveur moins chargé (voir le point sur les règles d'usage ci-dessus).
 
 ### Jalon 3 : écrans, sauvegarde, publicités, Android
