@@ -14,7 +14,7 @@ le test fermé du Play Store (12 personnes, 14 jours) est le bon moment pour ça
 | Idem | Réduire les animations, lecteurs d'écran | Non géré | Réglage « réduire les animations » du téléphone respecté ; dialogues annoncés |
 | [Google AdMob, règles des annonces avec récompense](https://support.google.com/admob/answer/7313578) | Choix libre, action et récompense annoncées avant | Un seul bouton court | Écran « Bonus » : chaque récompense chiffrée, étiquette « pub », sortie sans pub aussi visible |
 | [AdMob, interstitiels](https://support.google.com/admob/answer/2936217) | Aux pauses naturelles, sans excès | Déjà le cas | Plus aucun interstitiel après une partie où le joueur a regardé une vidéo |
-| [Google Play Jeux, qualité](https://developer.android.com/games/pgs/quality) | 10 succès au moins, 4 dès la première heure, noms uniques, succès progressifs | Aucun succès | 28 succès avec barre de progression, dont plusieurs dès la première partie |
+| [Google Play Jeux, qualité](https://developer.android.com/games/pgs/quality) | 10 succès au moins, 4 dès la première heure, noms uniques, succès progressifs | Aucun succès | 36 succès avec barre de progression, dont plusieurs dès la première partie |
 
 ## Où voir des publicités
 

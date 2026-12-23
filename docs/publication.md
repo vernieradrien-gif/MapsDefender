@@ -69,7 +69,7 @@ npm run release
 Le fichier est dans `release/`. La commande refuse de construire s'il manque la clé, si un identifiant est
 absent ou de test, ou si les identifiants viennent de comptes différents.
 
-**À chaque nouvel envoi**, augmente `version` dans `package.json` (1.0.0 → 1.0.1) : le numéro interne Android
+**À chaque nouvel envoi**, augmente `version` dans `package.json` (1.1.0 → 1.1.1) : le numéro interne Android
 en est tiré, et Google refuse deux fois le même.
 
 Au premier envoi, accepte la **signature d'application par Google Play** (choix proposé par défaut).

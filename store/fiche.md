@@ -20,15 +20,20 @@ TON QUARTIER, TA CARTE
 • Les cartes créées restent sur ton téléphone et se rejouent sans connexion.
 
 UNE STRATÉGIE SIMPLE À PRENDRE EN MAIN
-• 4 dispositifs : Pulvérisateur, Diffuseur, Laser UV et Purificateur.
+• 6 dispositifs, dont 4 à débloquer en jouant.
 • Chaque bâtiment peut en recevoir un. Plus le toit est haut, plus la portée est grande.
 • 5 virus, dont le Méga-virus qui revient toutes les 10 vagues.
 • Se joue d'une main, avec un petit tutoriel pour débuter.
 
+UNE CARRIÈRE QUI GRANDIT
+• Commence tout près de ton adresse, puis élargis la carte à chaque étape, jusqu'à 1 km tout autour.
+• Tes dispositifs restent en place d'une étape à l'autre.
+
 PROGRESSE À CHAQUE PARTIE
-• 28 succès à débloquer, qui rapportent des gemmes.
+• 3 difficultés et des étoiles à gagner sur chaque carte.
+• Un mode sans fin pour battre ton record.
+• 36 succès à débloquer, qui rapportent des gemmes.
 • Des améliorations permanentes à choisir.
-• Un record à battre sur chaque carte.
 
 DES PUBLICITÉS QUI TE RESPECTENT
 • Jamais de publicité pendant une vague.
@@ -39,6 +44,6 @@ Il faut une connexion pour créer une nouvelle carte et pour les publicités. La
 
 Données cartographiques © OpenStreetMap contributors, licence ODbL.
 
-## Notes de la version 1.0.0 (500 caractères au plus)
+## Notes de la version 1.1.0 (500 caractères au plus)
 
-Première version : joue sur les vraies rues de ton quartier, 4 dispositifs, 30 vagues, 28 succès et des améliorations permanentes. Merci pour tes retours !
+Joue sur les vraies rues de ton quartier ! Mode Carrière avec une carte qui s'agrandit, 3 difficultés, mode sans fin, 6 dispositifs, 36 succès et des améliorations permanentes. Merci pour tes retours !

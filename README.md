@@ -4,9 +4,9 @@ Tower defense mobile (portrait, une main) joué dans les rues d'un vrai quartier
 Des **virus** stylisés entrent dans le quartier par toutes les rues qui y mènent ; tu les neutralises avec des **dispositifs sanitaires** installés sur les toits, pour protéger le **bâtiment central**.
 Cahier des charges complet : [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md).
 
-**État : version 1.0.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). 28 succès, tutoriel, bonus contre publicité facultative, sons et vibrations.
+**État : version 1.1.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). Mode Carrière, trois difficultés, mode sans fin, 36 succès, tutoriel, bonus contre publicité facultative, sons et vibrations.
 
- On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). Quatre dispositifs, cinq virus, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
+ On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). Six dispositifs, cinq virus, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
 
 Données cartographiques **© OpenStreetMap contributors**, sous licence [ODbL](https://www.openstreetmap.org/copyright).
 
@@ -37,12 +37,14 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 - Avec une adresse précise (avec un numéro connu d'OpenStreetMap), la base est le bâtiment à cette adresse ; sinon, le bâtiment le plus imposant du quartier. Sur l'aperçu, **Choisir la base** affiche la carte en plein écran : zoome et touche ta maison, la carte est refaite autour d'elle.
 - À la première partie, un **tutoriel** te guide en trois gestes. Ensuite, tu as 10 s de préparation avant la vague 1.
 - **Zoom** : pince avec deux doigts, ou utilise les boutons **+ / −** en bas à droite ; fais glisser un doigt pour déplacer la carte.
-- Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un menu en arc propose les 4 dispositifs. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
+- Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un menu propose les dispositifs débloqués. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
 - **Déplacer la base** : avant la première vague (bouton en bas à gauche), depuis la pause (la partie recommence) ou depuis l'aperçu d'un lieu, la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les virus prennent alors de nouveaux chemins.
   - **Pulvérisateur** (50) : tire vite, petits dégâts, une cible.
   - **Diffuseur** (100) : lance une capsule qui éclate en nuage désinfectant (dégâts de zone), lent.
   - **Laser UV** (150) : longue portée, gros dégâts, très lent (rayon instantané).
   - **Purificateur** (75) : champ qui ralentit de 40 % les virus à portée (sans dégâts).
+  - **Ioniseur** (125) : décharge qui saute de virus en virus (jusqu'à 4 touchés).
+  - **Relais** (110) : n'attaque pas ; +25 % de dégâts pour les dispositifs voisins.
 - Plus le toit est **haut**, plus la portée est grande (+1,2 % par mètre, jusqu'à +25 %) ; un socle ne donne aucun bonus.
 - Touche un dispositif posé : sa **portée** s'affiche (et, en pointillés, celle du niveau suivant), avec deux boutons : **Améliorer** (3 niveaux) et **Vendre** (70 % de ce qu'il t'a coûté).
 - Les virus arrivent **de l'extérieur de la carte**, par toutes les rues qui entrent dans le quartier (un **cercle rouge** marque chaque entrée), et empruntent toutes les rues jusqu'à la **base** (toit bleu-vert à croix blanche, avec sa jauge de PV). Chaque virus qui l'atteint lui retire des PV (1 à 5 selon le virus). La base a 20 PV.
@@ -50,7 +52,11 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 - Chaque virus neutralisé rapporte des crédits ; chaque vague terminée rapporte un bonus de 10 + 2 × numéro de vague.
 - **Toutes les 5 vagues**, une pause : la vague suivante attend que le quartier soit vide, puis 15 s.
 - **Bonus** (bouton visible quand aucun virus n'est en jeu) : contre une publicité facultative, crédits ×2 pour la vague suivante, ravitaillement en crédits, ou réparation de la base. Le jeu attend pendant ton choix.
-- **Succès** (accueil) : 28 objectifs avec leur progression ; chacun rapporte des gemmes. **Gemmes du jour** : jusqu'à 3 vidéos facultatives par jour.
+- **Difficulté** (accueil) : Normal, Difficile, Expert. La suivante s'ouvre en gagnant sur la même carte. Chaque difficulté a 3 étoiles (vagues 10, 20 et 30) et rapporte plus de gemmes.
+- **Dispositifs à débloquer** : Pulvérisateur et Diffuseur au départ, puis Purificateur (vague 5), Laser UV (vague 10), Ioniseur (5 étoiles) et Relais (12 étoiles). La liste est dans Améliorations.
+- **Sans fin** : après la victoire, « Continuer sans fin » pour battre ton record.
+- **Carrière** (accueil) : choisis une adresse ; la carte montre d'abord 200 m autour, puis s'agrandit à chaque étape réussie, jusqu'à 1 000 m. Dispositifs et crédits suivent d'une étape à l'autre.
+- **Succès** (accueil) : 36 objectifs avec leur progression ; chacun rapporte des gemmes. **Gemmes du jour** : jusqu'à 3 vidéos facultatives par jour.
 - **Vague suivante** lance la prochaine vague sans attendre ; **x1 / x2 / x3** change la vitesse ; **⏸** met en pause (et permet de revenir à l'accueil, la partie est gardée).
 - Victoire après la vague 30, défaite si la base n'a plus de PV. En cas de défaite, **Continuer** (une fois par partie, contre une publicité) remet la base à 10 PV.
 - En fin de partie, tu gagnes des **gemmes** selon ton score (**Doubler** contre une publicité). Elles s'échangent sur l'écran **Améliorations** contre des bonus permanents.
@@ -66,6 +72,7 @@ npm test           # tests unitaires (Vitest)
 npm run build      # vérification TypeScript (code et scripts) + build de production dans dist/
 npm run import-map # réimporte Villagexpo depuis OpenStreetMap (--offline : rejoue la dernière réponse)
 npm run simulate   # parties automatiques sur 20 quartiers types + Villagexpo (équilibrage)
+npm run simulate-career  # équilibrage du mode Carrière
 npm run captures   # captures Playwright (Pixel 7) dans docs/captures/ et mesure de fluidité
 npm run release    # paquet signé pour le Play Store (voir docs/publication.md)
 npm run store-assets   # icônes Android et images de la fiche
@@ -114,6 +121,27 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 ## Décisions prises
 
 Choix faits sans validation explicite, à revoir si besoin.
+
+### Version 1.1.0 : progression et mode Carrière (décembre 2026)
+
+- **Difficultés** : elles multiplient les PV des virus (×1, ×1,35, ×1,8), leur vitesse (×1, ×1,05, ×1,1) et les gemmes (×1, ×1,5, ×2,2). Simulation d'un bon joueur avec toutes les améliorations : 83 % de victoires en Normal, 17 % en Difficile, aucune en Expert (vague 27 en moyenne). Expert reste donc un vrai défi.
+- **Étoiles** : une par palier (vagues 10, 20, 30), par carte et par difficulté. Une étape de carrière réussie en donne une aussi. Les records de la version 1.0 sont convertis en étoiles « Normal ».
+- **Dispositifs** : l'Ioniseur envoie une décharge qui saute de virus en virus ; le Relais n'attaque pas, il renforce ses voisins (les relais ne se cumulent pas). Un dispositif non débloqué n'est pas montré dans le menu de pose, pour ne pas l'encombrer. Un joueur de la version 1.0 garde le Laser et le Purificateur.
+- **Mode sans fin** : même partie, mêmes règles, les vagues continuent de durcir. Les étoiles et la victoire sont déjà acquises ; seul le score en plus rapporte des gemmes.
+- **Carrière, une seule requête** : les rues sont téléchargées une fois, au plus grand rayon (1 000 m), puis découpées en 6 cartes : 200, 300, 450, 600, 800 et 1 000 m. Les bâtiments gardent leur numéro, donc la base et les dispositifs ne bougent pas. Les cartes restent sur l'appareil ; si elles disparaissent, elles sont refaites au même endroit.
+- **Carrière, mesures** (données réelles, décembre 2026, sur PC) :
+
+  | Lieu | Données (compressées) | Téléchargement | Construction des 6 cartes |
+  |---|---|---|---|
+  | Lyon, place Bellecour | 8,4 Mo (1,2 Mo) | 18 s | 7 s |
+  | Villagexpo | 3,4 Mo (0,4 Mo) | 16 s | 4 s |
+  | Gordes | 1,7 Mo (0,2 Mo) | 102 s (serveur chargé) | 3 s |
+
+- **Carrière, pourquoi s'arrêter à 1 000 m** : à Lyon, cela fait déjà 4 234 bâtiments et 3 574 emplacements, et les maisons deviennent petites sur un téléphone. Une ville entière demanderait des données bien plus lourdes, que les serveurs publics gratuits n'acceptent pas toujours, et un autre dessin (blocs au lieu de maisons).
+- **Carrière, règles** : les vagues se suivent d'une étape à l'autre (42 en tout), avec des PV qui montent moins vite (×1,11 par vague au lieu de ×1,135). Un échec fait reprendre l'étape comme elle avait commencé, avec un renfort de crédits qui grandit à chaque essai. La base ne se déplace pas. Une étape injouable (milieu d'un parc) est sautée ; s'il en reste moins de 3, un quartier imaginaire est proposé. Trois carrières au plus.
+- **Carrière, difficulté simulée** : un bon joueur finit les 6 étapes, avec 1 à 6 essais sur la dernière ; un joueur moyen sans amélioration atteint l'étape 4 ou 5 (`npm run simulate-career`).
+- **Grandes cartes** : zoom maximal et espacement des repères ⊕ proportionnels à la taille de la carte ; repères dessinés d'avance. Dans le même Chromium sans carte graphique, la carte de 1 000 m coûte moins par image que la scène de référence à 150 virus. **Pas encore vérifié sur un vrai téléphone.**
+- **Corrigé au passage** : une page d'erreur HTML envoyée par un serveur Overpass bloquait la création de carte au lieu de passer au serveur suivant ; des lieux réels étaient refusés à tort, à cause de socles posés dans le bâtiment de base ou trop près après arrondi.
 
 ### Version 1.0.0 : préparation du Play Store (décembre 2026)
 
