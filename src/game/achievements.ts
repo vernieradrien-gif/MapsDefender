@@ -1,6 +1,7 @@
 import type { AchievementConfig, GameConfig, StatId } from '../config';
 import { STAT_IDS } from '../config';
 import type { GameEvent } from './events';
+import type { GameMode } from './game';
 
 // Succès : des compteurs qui ne font que monter, tirés des événements de la
 // simulation, et une liste d'objectifs (balance.json) qui rapportent des gemmes.
@@ -16,6 +17,7 @@ export interface StatContext {
   wavesCleared: number;
   /** PV perdus par la base depuis le début de la partie. */
   damageTaken: number;
+  mode: GameMode;
 }
 
 /** Ajoute les événements d'une partie aux compteurs (modifie `stats`). */
@@ -33,7 +35,7 @@ export function countEvents(
         break;
       case 'waveCleared':
         stats.bestWave = Math.max(stats.bestWave, game.wavesCleared);
-        if (game.damageTaken === 0) stats.perfectWaves = Math.max(stats.perfectWaves, game.wavesCleared);
+        if (game.damageTaken === 0 && game.mode === 'classic') stats.perfectWaves = Math.max(stats.perfectWaves, game.wavesCleared);
         break;
       case 'waveStarted':
         if (e.called) stats.calledWaves++;
@@ -46,7 +48,8 @@ export function countEvents(
         if (e.level >= config.upgrades.maxLevel) stats.maxedTowers++;
         break;
       case 'gameOver':
-        if (e.victory) stats.victories++;
+        // Une étape de carrière a son propre compteur (careerStages).
+        if (e.victory && game.mode === 'classic') stats.victories++;
         break;
       default:
         break;

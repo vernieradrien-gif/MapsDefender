@@ -12,37 +12,43 @@ import type { TowerSlot } from './types';
 // - « bon » : choisit à chaque fois l'action la plus rentable (emplacement,
 //   type de tourelle selon la vague, amélioration), quitte à économiser.
 
+/** Emplacements étudiés au plus par le « bon » joueur. */
+const MAX_BOT_SLOTS = 250;
+
 export type BotLevel = 'moyen' | 'bon';
 
 /** Mesure de la longueur d'itinéraire à portée d'un point (moyenne par itinéraire, en m). */
 export class CoverageSampler {
-  private readonly samples: { x: number; y: number }[][];
-  private readonly cache = new Map<string, number>();
+  /** Points des itinéraires, regroupés par case de `step` m (les itinéraires se superposent), et leur nombre. */
+  private readonly samples: { x: number; y: number; n: number }[];
+  private readonly routes: number;
+  private readonly cache = new Map<number, number>();
 
   constructor(game: Game, private readonly step = 4) {
-    this.samples = game.map.paths.map((p) => {
+    const cells = new Map<string, { x: number; y: number; n: number }>();
+    for (const p of game.map.paths) {
       const path = new PreparedPath(p.points);
-      const pts: { x: number; y: number }[] = [];
       for (let d = 0; d <= path.length; d += step) {
         const s = path.sample(d);
-        pts.push({ x: s.x, y: s.y });
+        const key = `${Math.floor(s.x / step)},${Math.floor(s.y / step)}`;
+        const cell = cells.get(key);
+        if (cell) cell.n++;
+        else cells.set(key, { x: s.x, y: s.y, n: 1 });
       }
-      return pts;
-    });
+    }
+    this.samples = [...cells.values()];
+    this.routes = Math.max(1, game.map.paths.length);
   }
 
   at(x: number, y: number, range: number): number {
-    const key = `${x.toFixed(1)},${y.toFixed(1)},${range.toFixed(1)}`;
+    // Clé numérique (au décimètre près) : cette fonction est appelée des millions de fois par partie.
+    const key = ((Math.round(x * 10) + 50_000) * 100_000 + Math.round(y * 10) + 50_000) * 5_000 + Math.round(range * 10);
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
     const r2 = range * range;
     let total = 0;
-    for (const pts of this.samples) {
-      let n = 0;
-      for (const p of pts) if ((p.x - x) ** 2 + (p.y - y) ** 2 <= r2) n++;
-      total += n * this.step;
-    }
-    const value = total / Math.max(1, this.samples.length);
+    for (const p of this.samples) if ((p.x - x) ** 2 + (p.y - y) ** 2 <= r2) total += p.n;
+    const value = (total * this.step) / this.routes;
     this.cache.set(key, value);
     return value;
   }
@@ -54,20 +60,39 @@ export function createBot(game: Game, level: BotLevel, seed = 1): () => void {
 
 /** Dégâts par seconde « utiles » d'un type de tourelle, selon la vague. */
 function damageValue(config: TowerConfig, damage: number, fireInterval: number, wave: number): number {
-  if (config.attack === 'field') return 0;
+  if (config.attack === 'field' || config.attack === 'support') return 0;
   const dps = damage / fireInterval;
   if (config.attack === 'beam') return dps * (wave >= 8 ? 1.1 : 0.5); // trop puissant contre les petits virus
+  if (config.chain) {
+    let share = 1;
+    for (let i = 1; i <= config.chain.jumps; i++) share += config.chain.falloff ** i * 0.5;
+    return dps * share;
+  }
   return config.splashRadius > 0 ? dps * 2 : dps;
 }
 
 function createGoodBot(game: Game): () => void {
   const sampler = new CoverageSampler(game);
-  const slots = game.map.slots;
+  // Très grandes cartes : seulement les emplacements qui voient passer le plus de virus.
+  const reference = game.config.towers[0]!.range;
+  const slots = [...game.map.slots]
+    .sort((a, b) => sampler.at(b.x, b.y, reference) - sampler.at(a.x, a.y, reference) || a.id - b.id)
+    .slice(0, MAX_BOT_SLOTS);
 
   const value = (config: TowerConfig, slot: TowerSlot, level: number) => {
     const stats = towerStats(config, level, heightBonus(slot, game.config.heightBonus));
     const covered = sampler.at(slot.x, slot.y, stats.range);
     const wave = Math.max(1, game.wavesLaunched);
+    if (config.attack === 'support') {
+      // Un relais vaut les dégâts qu'il ajoute aux dispositifs voisins, moins ce qu'un autre relais donne déjà.
+      let gain = 0;
+      for (const t of game.towers) {
+        if (t.slotId === slot.id || Math.hypot(t.x - slot.x, t.y - slot.y) > stats.range) continue;
+        const already = level > 0 ? Math.min(t.boosted, stats.boost) : t.boosted;
+        gain += (sampler.at(t.x, t.y, t.range) * damageValue(t.config, t.damage, t.fireInterval, wave) * Math.max(0, stats.boost - already)) / (1 + t.boosted);
+      }
+      return gain;
+    }
     if (config.attack !== 'field') return covered * damageValue(config, stats.damage, stats.fireInterval, wave);
     // Un champ ralentisseur vaut par les tourelles qui tirent dans sa zone,
     // et presque rien là où un autre champ ralentit déjà (les ralentissements ne se cumulent pas).
@@ -75,6 +100,7 @@ function createGoodBot(game: Game): () => void {
     let overlap = 0;
     for (const t of game.towers) {
       const d = Math.hypot(t.x - slot.x, t.y - slot.y);
+      if (t.config.attack === 'support') continue;
       if (t.config.attack === 'field') {
         if (t.slotId !== slot.id) overlap = Math.max(overlap, Math.max(0, 1 - d / (t.range + stats.range)));
         continue;
@@ -91,6 +117,7 @@ function createGoodBot(game: Game): () => void {
         if (score > 0 && (!best || score > best.score)) best = { score, cost, run };
       };
       for (const config of game.config.towers) {
+        if (!game.isUnlocked(config.id)) continue;
         let bestSlot: TowerSlot | null = null;
         let bestValue = 0;
         for (const slot of slots) {
@@ -135,7 +162,8 @@ function createAverageBot(game: Game, seed: number): () => void {
     // Un joueur moyen réagit moins vite : il agit une fois sur quatre.
     if (calls++ % 4 !== 0) return;
     const free = ranked.filter((s) => !game.towerAt(s.id));
-    const want = game.config.towers.find((t) => t.id === cycle[placed % cycle.length]) ?? typical;
+    const planned = game.config.towers.find((t) => t.id === cycle[placed % cycle.length]);
+    const want = planned && game.isUnlocked(planned.id) ? planned : typical;
     if (free.length > 0 && game.money >= want.cost) {
       // Il vise les rues proches de la base sans calculer : un emplacement au hasard parmi les meilleurs 35 %.
       const pool = free.slice(0, Math.max(1, Math.ceil(free.length * 0.35)));

@@ -16,9 +16,11 @@ export interface GameBonuses {
   startMoney: number;
   /** Nombre de Pulvérisateurs offerts (pose gratuite). */
   freeTowers: number;
+  /** PV ajoutés à la base. */
+  baseHp: number;
 }
 
-export const NO_BONUSES: GameBonuses = { damage: 1, range: 1, startMoney: 0, freeTowers: 0 };
+export const NO_BONUSES: GameBonuses = { damage: 1, range: 1, startMoney: 0, freeTowers: 0, baseHp: 0 };
 
 /** Gemmes gagnées en fin de partie : gemFactor × √score. */
 export function gemsForScore(score: number, progression: ProgressionConfig): number {
@@ -67,6 +69,7 @@ export function bonusesFrom(levels: UpgradeLevels, progression: ProgressionConfi
     else if (u.id === 'portee') bonuses.range += total;
     else if (u.id === 'credits') bonuses.startMoney += total;
     else if (u.id === 'offert') bonuses.freeTowers += total;
+    else if (u.id === 'solidite') bonuses.baseHp += total;
   }
   return bonuses;
 }

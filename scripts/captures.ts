@@ -28,13 +28,14 @@ const device = forStore
 const STORE_SHOTS: Record<string, string> = {
   '5-boss': '1-mega-virus',
   '9-zoom': '2-quartier',
-  '2-pose': '3-dispositifs',
+  '23-six-dispositifs': '3-dispositifs',
   '14-choix-du-lieu': '4-choix-du-lieu',
   '17-carte-creee': '5-carte-creee',
   '21-succes': '6-succes',
   '11-ameliorations': '7-ameliorations',
+  '29-carriere-etape-6': '8-carriere',
 };
-const STORE_SCENES = ['boss', 'zoom', 'poser', 'lieu', 'menus'];
+const STORE_SCENES = ['boss', 'zoom', 'dispositifs', 'lieu', 'menus', 'carriere'];
 const PORT = 4174;
 const base = `http://localhost:${PORT}/`;
 
@@ -244,6 +245,10 @@ const scenes: Record<string, Scene> = {
       await page.getByRole('button', { name }).click();
       await page.waitForTimeout(300);
       await shot(page, file);
+      if (file === '11-ameliorations') {
+        await page.locator('.tower-unlock').last().scrollIntoViewIfNeeded();
+        await shot(page, '34-dispositifs-a-debloquer');
+      }
       await page.getByRole('button', { name: 'Retour' }).click();
     }
     await page.getByRole('button', { name: 'Paramètres' }).click();
@@ -259,6 +264,94 @@ const scenes: Record<string, Scene> = {
     await page.getByRole('button', { name: 'Déplacer la base' }).click();
     await page.waitForTimeout(500);
     await shot(page, '18-deplacer-la-base');
+  },
+
+  dispositifs: async (page) => {
+    // Les six dispositifs débloqués : menu de pose, dessins, décharges de l'ioniseur, zone du relais.
+    await openAs(page, '?debug', { ...VETERAN, stats: { games: 9, bestWave: 30, stars: 12 } });
+    await hook(page, (h) => h.start());
+    const slot = await hook(page, (h) => h.slotNearBase());
+    if (!slot) throw new Error('aucun emplacement libre');
+    await tap(page, slot.x, slot.y);
+    await shot(page, '23-six-dispositifs');
+    await page.evaluate(`(() => { const g = window.streetDefense.game(); const b = g.map.base;
+      const near = g.map.slots.filter((s) => !g.towerAt(s.id)).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
+      ['relais', 'ioniseur', 'laser', 'purificateur', 'diffuseur', 'pulverisateur', 'ioniseur'].forEach((id, i) => g.placeTower(near[i * 2].id, id)); })()`);
+    await page.getByRole('button', { name: 'Zoomer', exact: true }).click();
+    await page.getByRole('button', { name: 'Zoomer', exact: true }).click();
+    await playUntil(page, "g.enemies.filter((e) => Math.hypot(e.x - g.map.base.x, e.y - g.map.base.y) < 70).length > 2", { early: false });
+    await page.waitForTimeout(250);
+    await shot(page, '24-ioniseur-relais');
+  },
+
+  progression: async (page) => {
+    // Victoire : étoiles, difficulté ouverte, « Continuer sans fin ».
+    await openAs(page, '?debug', VETERAN);
+    await hook(page, (h) => h.start());
+    await hook(page, (h) => h.win());
+    await page.waitForTimeout(1300);
+    await shot(page, '25-etoiles');
+    await page.getByRole('button', { name: 'Continuer sans fin' }).click();
+    await page.waitForTimeout(400);
+    const wave = (await page.evaluate('window.streetDefense.callNextWave(); window.streetDefense.game().wavesLaunched')) as number;
+    if (wave !== 31) throw new Error(`mode sans fin : vague ${wave}`);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: /accueil/i }).click();
+    await page.getByRole('radio', { name: /^Difficile/ }).click();
+    await page.waitForTimeout(300);
+    await shot(page, '26-difficultes');
+    await page.getByRole('button', { name: /^Reprendre/ }).click();
+    await page.waitForTimeout(300);
+    if (!(await page.evaluate('window.streetDefense.game().endless'))) throw new Error('sans fin non repris');
+  },
+
+  carriere: async (page, report) => {
+    // Carrière place Bellecour : choix du lieu, étapes, agrandissement, fluidité de la plus grande carte.
+    await replayOsm(page);
+    const data = await readFile(join(root, 'scripts', '.cache', 'career', 'lyon-1000.json'), 'utf8').catch(() => null);
+    if (data) {
+      await page.route(/\/api\/interpreter/, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: data }),
+      );
+    }
+    await openAs(page, '?debug', VETERAN);
+    await page.getByRole('button', { name: /^Carrière/ }).click();
+    await page.getByRole('button', { name: 'Nouvelle carrière' }).click();
+    if (data) {
+      await page.getByRole('searchbox', { name: 'Adresse, rue ou lieu' }).fill('Place Bellecour, Lyon');
+      await page.getByRole('button', { name: 'Chercher' }).click();
+      await page.locator('.place-result').first().click();
+      await page.waitForTimeout(2500);
+      await shot(page, '27-carriere-construction');
+    } else await page.getByRole('button', { name: /imaginaire/i }).click();
+    await page.locator('.map-preview').waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(400);
+    await shot(page, '28-carriere-prete');
+    await page.getByRole('button', { name: 'Commencer' }).click();
+    const costs: Record<string, number> = {};
+    for (let stage = 1; ; stage++) {
+      await page.waitForTimeout(2300);
+      await hook(page, (h) => h.autoBuild());
+      await hook(page, (h) => h.callNextWave());
+      await hook(page, (h) => h.fastForward(12));
+      costs[stage] = Math.round((await hook(page, (h) => h.renderCost(120))) * 100) / 100;
+      if (stage === 1 || stage === 3 || stage === 6) await shot(page, `29-carriere-etape-${stage}`);
+      await hook(page, (h) => h.win());
+      await page.waitForTimeout(1300);
+      if (stage === 1) await shot(page, '30-etape-reussie');
+      const next = page.getByRole('button', { name: 'Agrandir le quartier' });
+      if (!(await next.isVisible())) break;
+      await next.click();
+      if (stage === 1) {
+        await page.waitForTimeout(700);
+        await shot(page, '31-agrandissement');
+      }
+    }
+    report.career = costs;
+    await shot(page, '32-carriere-terminee');
+    await page.getByRole('button', { name: 'Voir la carrière' }).click();
+    await page.waitForTimeout(300);
+    await shot(page, '33-carrieres');
   },
 
   bonus: async (page, report) => {

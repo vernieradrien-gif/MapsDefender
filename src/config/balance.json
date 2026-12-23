@@ -98,6 +98,7 @@
       "projectileSpeed": 0,
       "splashRadius": 0,
       "slow": 0,
+      "unlock": { "stat": "bestWave", "goal": 10 },
       "perLevel": { "damage": 0.6, "range": 0.06, "fireRate": 0.15, "slow": 0 }
     },
     {
@@ -110,9 +111,59 @@
       "projectileSpeed": 0,
       "splashRadius": 0,
       "slow": 0.4,
+      "unlock": { "stat": "bestWave", "goal": 5 },
       "perLevel": { "damage": 0, "range": 0.1, "fireRate": 0, "slow": 0.05 }
+    },
+    {
+      "id": "ioniseur",
+      "attack": "chain",
+      "cost": 125,
+      "range": 55,
+      "damage": 26,
+      "fireInterval": 1,
+      "projectileSpeed": 0,
+      "splashRadius": 0,
+      "slow": 0,
+      "chain": { "jumps": 3, "range": 28, "falloff": 0.75 },
+      "unlock": { "stat": "stars", "goal": 5 },
+      "perLevel": { "damage": 0.6, "range": 0.06, "fireRate": 0.15, "slow": 0 }
+    },
+    {
+      "id": "relais",
+      "attack": "support",
+      "cost": 110,
+      "range": 48,
+      "damage": 0,
+      "fireInterval": 0,
+      "projectileSpeed": 0,
+      "splashRadius": 0,
+      "slow": 0,
+      "boost": 0.25,
+      "unlock": { "stat": "stars", "goal": 12 },
+      "perLevel": { "damage": 0, "range": 0.1, "fireRate": 0, "slow": 0, "boost": 0.08 }
     }
   ],
+  "difficulties": [
+    { "id": "normal", "hp": 1, "speed": 1, "gems": 1, "starGems": 3 },
+    { "id": "difficile", "hp": 1.35, "speed": 1.05, "gems": 1.5, "starGems": 6 },
+    { "id": "expert", "hp": 1.8, "speed": 1.1, "gems": 2.2, "starGems": 10 }
+  ],
+  "starWaves": [10, 20, 30],
+  "career": {
+    "stages": [
+      { "radius": 200, "waves": 6, "gems": 5, "money": 0, "retryMoney": 80 },
+      { "radius": 300, "waves": 6, "gems": 8, "money": 150, "retryMoney": 150 },
+      { "radius": 450, "waves": 7, "gems": 12, "money": 300, "retryMoney": 250 },
+      { "radius": 600, "waves": 7, "gems": 18, "money": 600, "retryMoney": 450 },
+      { "radius": 800, "waves": 8, "gems": 26, "money": 1200, "retryMoney": 800 },
+      { "radius": 1000, "waves": 8, "gems": 40, "money": 2400, "retryMoney": 1400 }
+    ],
+    "hpGrowth": 1.11,
+    "retryMax": 5,
+    "minRouteLength": 150,
+    "minStages": 3,
+    "maxSaved": 3
+  },
   "upgrades": {
     "maxLevel": 3,
     "costGrowth": 1.6
@@ -196,7 +247,8 @@
       { "id": "degats", "maxLevel": 5, "costs": [8, 16, 30, 50, 80], "effect": 0.05, "requires": null },
       { "id": "credits", "maxLevel": 5, "costs": [8, 16, 30, 50, 80], "effect": 25, "requires": null },
       { "id": "offert", "maxLevel": 3, "costs": [25, 50, 90], "effect": 1, "requires": { "id": "credits", "level": 2 } },
-      { "id": "portee", "maxLevel": 3, "costs": [25, 50, 90], "effect": 0.04, "requires": { "id": "degats", "level": 2 } }
+      { "id": "portee", "maxLevel": 3, "costs": [25, 50, 90], "effect": 0.04, "requires": { "id": "degats", "level": 2 } },
+      { "id": "solidite", "maxLevel": 5, "costs": [20, 40, 70, 110, 160], "effect": 2, "requires": null }
     ]
   },
   "achievements": [
@@ -227,7 +279,15 @@
     { "id": "lieux-10", "stat": "places", "goal": 10, "gems": 25 },
     { "id": "avance-20", "stat": "calledWaves", "goal": 20, "gems": 8 },
     { "id": "parties-10", "stat": "games", "goal": 10, "gems": 10 },
-    { "id": "parties-50", "stat": "games", "goal": 50, "gems": 30 }
+    { "id": "parties-50", "stat": "games", "goal": 50, "gems": 30 },
+    { "id": "vague-35", "stat": "bestWave", "goal": 35, "gems": 40 },
+    { "id": "vague-45", "stat": "bestWave", "goal": 45, "gems": 60 },
+    { "id": "etoiles-3", "stat": "stars", "goal": 3, "gems": 8 },
+    { "id": "etoiles-10", "stat": "stars", "goal": 10, "gems": 20 },
+    { "id": "etoiles-30", "stat": "stars", "goal": 30, "gems": 50 },
+    { "id": "carriere-1", "stat": "careerStages", "goal": 1, "gems": 5 },
+    { "id": "carriere-3", "stat": "careerStages", "goal": 3, "gems": 15 },
+    { "id": "carriere-6", "stat": "careerStages", "goal": 6, "gems": 50 }
   ],
   "ads": {
     "continueHp": 10,
