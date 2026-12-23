@@ -1,5 +1,5 @@
 import type { Game } from '../game/game';
-import { t } from '../i18n';
+import { formatNumber, t } from '../i18n';
 import { el, setText } from './dom';
 import { icons } from './icons';
 
@@ -9,8 +9,8 @@ export interface HudHandlers {
   onPause(): void;
   onZoomIn(): void;
   onZoomOut(): void;
-  /** Boost de crédits (pub récompensée), entre deux vagues seulement. */
-  onBoost(): void;
+  /** Bonus contre une pub, entre deux vagues seulement. */
+  onBonus(): void;
   /** Déplacer la base sur un autre bâtiment (avant la première vague). */
   onMoveBase(): void;
 }
@@ -22,9 +22,10 @@ export class Hud {
   /** Boutons de zoom (une main). */
   readonly zoom: HTMLElement;
   private readonly zoomOut: HTMLButtonElement;
-  private readonly boost: HTMLButtonElement;
+  private readonly bonus: HTMLButtonElement;
+  /** Rappel de la vague aux crédits doublés. */
+  private readonly boosted: HTMLElement;
   private readonly moveBase: HTMLButtonElement;
-  private readonly boostLabel: HTMLElement;
   private readonly money: HTMLElement;
   private readonly hp: HTMLElement;
   private readonly hpStat: HTMLElement;
@@ -72,11 +73,13 @@ export class Hud {
 
     this.bottom.append(this.waveButton, speed);
 
-    this.boost = el('button', 'boost-button hidden', icons.coin);
-    this.boost.type = 'button';
-    this.boostLabel = el('span');
-    this.boost.append(this.boostLabel);
-    this.boost.addEventListener('click', handlers.onBoost);
+    this.bonus = el('button', 'boost-button hidden', icons.gift);
+    this.bonus.type = 'button';
+    this.bonus.append(el('span', '', t('hud.bonus')), el('span', 'ad-tag', t('ad.tag')));
+    this.bonus.addEventListener('click', handlers.onBonus);
+    this.boosted = el('div', 'boost-chip hidden', icons.coin);
+    this.boosted.append(el('span'));
+    const left = el('div', 'hud-left');
 
     // Avant la première vague : déplacer la base sur un autre bâtiment.
     this.moveBase = el('button', 'move-base-button hidden', icons.base);
@@ -95,7 +98,8 @@ export class Hud {
     };
     zoomButton(icons.zoomIn, t('hud.zoomIn'), handlers.onZoomIn);
     this.zoomOut = zoomButton(icons.zoomOut, t('hud.zoomOut'), handlers.onZoomOut);
-    parent.append(this.top, this.bottom, this.zoom, this.boost, this.moveBase);
+    left.append(this.moveBase, this.bonus, this.boosted);
+    parent.append(this.top, this.bottom, this.zoom, left);
   }
 
   /** Le bouton « − » est inactif quand toute la carte est déjà visible. */
@@ -104,8 +108,13 @@ export class Hud {
     if (this.zoomOut.disabled !== atMin) this.zoomOut.disabled = atMin;
   }
 
+  /** Étape du tutoriel : le bouton de vague attire l'œil. */
+  setWaveHint(on: boolean): void {
+    this.waveButton.classList.toggle('hint', on);
+  }
+
   update(game: Game, speed: number): void {
-    setText(this.money, String(game.money));
+    setText(this.money, formatNumber(game.money));
     setText(this.hp, String(game.baseHp));
     this.hpStat.classList.toggle('stat-danger', game.baseHp <= game.baseMaxHp * 0.25);
     setText(this.wave, t('hud.waveValue', { current: game.wavesLaunched, total: game.totalWaves }));
@@ -123,13 +132,11 @@ export class Hud {
     if (this.waveButton.disabled === canCall) this.waveButton.disabled = !canCall;
     setText(this.speedLabel, t('hud.speedValue', { speed }));
 
-    // Boost : proposé entre deux vagues ; ensuite, rappel de la vague boostée.
+    // Bonus : proposés entre deux vagues ; rappel de la vague aux crédits doublés.
     const boosted = game.boostedWave !== null && game.boostedWave >= game.wavesLaunched ? game.boostedWave : null;
-    const offer = game.canBoost();
-    this.boost.classList.toggle('hidden', !offer && boosted === null);
+    this.bonus.classList.toggle('hidden', !(game.canBoost() || game.canSupply() || game.canRepair()));
+    this.boosted.classList.toggle('hidden', boosted === null);
+    if (boosted !== null) setText(this.boosted.lastElementChild as HTMLElement, t('hud.boostActive', { wave: boosted }));
     this.moveBase.classList.toggle('hidden', !(game.phase === 'running' && game.wavesLaunched === 0));
-    this.boost.classList.toggle('active', !offer && boosted !== null);
-    this.boost.disabled = !offer;
-    setText(this.boostLabel, offer ? t('hud.boostOffer') : t('hud.boostActive', { wave: boosted ?? 0 }));
   }
 }

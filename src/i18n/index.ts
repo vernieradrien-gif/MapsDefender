@@ -22,6 +22,11 @@ export function t(key: string, params?: Record<string, string | number>): string
   );
 }
 
+/** Nombre écrit comme en français (espaces tous les trois chiffres). */
+export function formatNumber(value: number): string {
+  return value.toLocaleString('fr-FR');
+}
+
 export function hasKey(key: string): boolean {
   return key in current;
 }

@@ -103,6 +103,9 @@ export const theme = {
    */
   slotMarker: { ring: '#ffffff', fill: 'rgba(255, 255, 255, 0.75)', plus: '#1f9e93', nearRoute: 40, spacing: 28, allFromZoom: 2 },
 
+  /** Flèche du tutoriel. */
+  hint: '#d9480f',
+
   /** Repères d'entrée des virus. */
   entry: { fill: 'rgba(232, 72, 85, 0.22)', ring: '#e84855', arrow: '#ffffff', pulse: 'rgba(232, 72, 85, 0.5)' },
 

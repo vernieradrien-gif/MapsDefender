@@ -1,9 +1,9 @@
 import type { BuyCheck } from '../game/progression';
-import { t } from '../i18n';
+import { formatNumber, t } from '../i18n';
 import type { MapRecord } from '../storage/progress';
 import { el, escapeHtml } from './dom';
 import { icons, towerIcon, viruses } from './icons';
-import { Overlay } from './screens';
+import { armConfirm, Overlay } from './screens';
 
 // Écrans de menu (§ 5) : accueil, améliorations permanentes, paramètres, aide.
 
@@ -19,6 +19,11 @@ export interface HomeInfo {
   maps: MapChoice[];
   selectedMapId: string;
   gems: number;
+  /** Gemmes offertes contre une pub : nombre de fois restantes aujourd'hui. */
+  daily: { gems: number; left: number };
+  achievements: { done: number; total: number };
+  /** Le joueur a déjà joué : l'accroche laisse la place. */
+  returning: boolean;
   /** Partie sauvegardée à reprendre, ou null. */
   saved: { mapName: string; wave: number } | null;
   debugMoney: number | null;
@@ -33,12 +38,14 @@ export interface HomeHandlers {
   /** Écran de choix d'un autre lieu (adresse, position). */
   onOtherPlace(): void;
   onUpgrades(): void;
+  onAchievements(): void;
+  onDailyGems(): void;
   onSettings(): void;
   onHelp(): void;
 }
 
 const gemsBadge = (gems: number) =>
-  `<span class="gems">${icons.gem}<strong>${gems}</strong><span class="sr-only">${escapeHtml(t('home.gems'))}</span></span>`;
+  `<span class="gems">${icons.gem}<strong>${formatNumber(gems)}</strong><span class="sr-only">${escapeHtml(t('home.gems'))}</span></span>`;
 
 export function button(label: string, className: string, onClick: () => void, html = ''): HTMLButtonElement {
   const b = el('button', `button ${className}`, `${html}<span>${escapeHtml(label)}</span>`);
@@ -55,7 +62,7 @@ export function mapList(maps: readonly MapChoice[], selectedId: string, onSelect
   for (const map of maps) {
     const selected = map.id === selectedId;
     const record = map.record
-      ? t('home.record', { wave: map.record.bestWave, score: map.record.bestScore })
+      ? t('home.record', { wave: map.record.bestWave, score: formatNumber(map.record.bestScore) })
       : t('home.noRecord');
     const card = el(
       'button',
@@ -86,13 +93,20 @@ export class HomeScreen extends Overlay {
   update(info: HomeInfo): void {
     const h = this.handlers;
     this.content.replaceChildren();
-    const header = el('div', 'home-header', gemsBadge(info.gems));
+    const header = el('div', 'home-header');
+    if (info.daily.left > 0) {
+      const daily = button(t('home.daily', { gems: info.daily.gems }), 'button-gold button-daily', h.onDailyGems, icons.gem);
+      daily.append(el('span', 'ad-tag', `${icons.video}${escapeHtml(t('ad.tag'))}`));
+      daily.setAttribute('aria-label', t('home.dailyLabel', { gems: info.daily.gems, left: info.daily.left }));
+      header.append(daily);
+    }
+    header.insertAdjacentHTML('beforeend', gemsBadge(info.gems));
     this.content.append(
       header,
       el('div', 'mascots', viruses.map((m, i) => `<span class="mascot mascot-${i}">${m}</span>`).join('')),
       el('h1', 'title', escapeHtml(t('app.title'))),
-      el('p', 'tagline', escapeHtml(t('app.tagline'))),
     );
+    if (!info.returning) this.content.append(el('p', 'tagline', escapeHtml(t('app.tagline'))));
     if (info.fallback) this.content.append(el('p', 'fallback-note', escapeHtml(t('start.fallback'))));
 
     this.content.append(
@@ -104,14 +118,19 @@ export class HomeScreen extends Overlay {
       this.content.append(el('p', 'debug-note', escapeHtml(t('start.debug', { money: info.debugMoney }))));
     }
     if (info.saved) {
-      const resume = button(t('home.resume'), 'button-primary button-large button-resume', h.onResume);
+      const resume = button(t('home.resume'), 'button-primary button-large button-wide button-resume', h.onResume);
       resume.append(el('small', '', escapeHtml(t('home.resumeDetail', { map: info.saved.mapName, wave: info.saved.wave }))));
-      this.content.append(resume, button(t('home.newGame'), 'button-secondary', h.onPlay));
+      // Nouvelle partie : la partie sauvegardée est perdue, on demande confirmation.
+      const fresh = button(t('home.newGame'), 'button-secondary button-wide', () => {});
+      armConfirm(fresh, t('home.newGameConfirm'), h.onPlay);
+      this.content.append(resume, fresh);
     } else {
-      this.content.append(button(t('start.play'), 'button-primary button-large', h.onPlay));
+      this.content.append(button(t('start.play'), 'button-primary button-large button-wide', h.onPlay, icons.play));
     }
     const row = el('div', 'menu-row menu-row-icons');
+    const { done, total } = info.achievements;
     row.append(
+      button(t('home.achievements', { done, total }), 'button-secondary', h.onAchievements, icons.trophy),
       button(t('home.upgrades'), 'button-secondary', h.onUpgrades, icons.gem),
       button(t('home.settings'), 'button-secondary', h.onSettings, icons.gear),
       button(t('home.help'), 'button-secondary', h.onHelp, icons.help),
@@ -168,7 +187,7 @@ export class UpgradesScreen extends Overlay {
       card.append(buy);
       this.content.append(card);
     }
-    this.content.append(button(t('menu.back'), 'button-secondary', this.handlers.onBack));
+    this.content.append(button(t('menu.back'), 'button-secondary menu-back', this.handlers.onBack));
   }
 }
 
@@ -177,6 +196,11 @@ export interface SettingsHandlers {
   /** Renvoie vrai si le code a été accepté. */
   onImport(code: string): boolean;
   onReset(): void;
+  /** Réglages des sons et des vibrations. */
+  toggles(): { sound: boolean; vibration: boolean };
+  onToggle(id: 'sound' | 'vibration', on: boolean): void;
+  /** Adresse de la politique de confidentialité. */
+  privacyUrl: string;
   /** Choix publicitaires (RGPD), seulement sur l'appli Android. */
   onPrivacyOptions: (() => void) | null;
   onBack(): void;
@@ -221,21 +245,26 @@ export class SettingsScreen extends Overlay {
     const importButton = button(t('settings.import'), 'button-secondary', () => {
       status.textContent = h.onImport(code.value) ? t('settings.imported') : t('settings.importFailed');
     });
-    let armed = false;
-    const reset = button(t('settings.reset'), 'button-danger', () => {
-      if (!armed) {
-        armed = true;
-        reset.querySelector('span')!.textContent = t('settings.resetConfirm');
-        return;
-      }
+    const reset = button(t('settings.reset'), 'button-danger button-wide', () => {});
+    armConfirm(reset, t('settings.resetConfirm'), () => {
       h.onReset();
       status.textContent = t('settings.resetDone');
-      armed = false;
-      reset.querySelector('span')!.textContent = t('settings.reset');
     });
+    const toggle = (id: 'sound' | 'vibration', label: string) => {
+      const row = el('label', 'toggle-row', `<span>${escapeHtml(label)}</span>`);
+      const input = el('input', 'toggle');
+      input.type = 'checkbox';
+      input.setAttribute('role', 'switch');
+      input.checked = h.toggles()[id];
+      input.addEventListener('change', () => h.onToggle(id, input.checked));
+      row.append(input);
+      return row;
+    };
 
     this.content.replaceChildren(
       el('h2', 'title', escapeHtml(t('settings.title'))),
+      toggle('sound', t('settings.sound')),
+      toggle('vibration', t('settings.vibration')),
       el('h3', 'menu-subtitle', escapeHtml(t('settings.progress'))),
       el('p', 'tagline small', escapeHtml(t('settings.progressHelp'))),
       code,
@@ -244,17 +273,17 @@ export class SettingsScreen extends Overlay {
     );
     this.content.querySelector('.menu-row')!.append(exportButton, importButton);
     this.content.append(reset, el('h3', 'menu-subtitle', escapeHtml(t('settings.privacy'))));
-    const privacy = el('a', 'button button-secondary', escapeHtml(t('settings.privacyPolicy')));
-    privacy.href = 'confidentialite.html';
+    const privacy = el('a', 'button button-secondary button-wide', escapeHtml(t('settings.privacyPolicy')));
+    privacy.href = h.privacyUrl;
     privacy.target = '_blank';
     privacy.rel = 'noopener';
     this.content.append(privacy);
-    if (h.onPrivacyOptions) this.content.append(button(t('settings.adChoices'), 'button-secondary', h.onPrivacyOptions));
+    if (h.onPrivacyOptions) this.content.append(button(t('settings.adChoices'), 'button-secondary button-wide', h.onPrivacyOptions));
     this.content.append(
       el('h3', 'menu-subtitle', escapeHtml(t('settings.about'))),
       el('p', 'about', escapeHtml(t('settings.aboutText', { version: this.version }))),
       el('p', 'attribution', escapeHtml(t('start.attribution'))),
-      button(t('menu.back'), 'button-secondary', h.onBack),
+      button(t('menu.back'), 'button-secondary menu-back', h.onBack),
     );
   }
 }
@@ -294,7 +323,7 @@ export class HelpScreen extends Overlay {
           )
           .join(''),
       ),
-      button(t('menu.back'), 'button-secondary', onBack),
+      button(t('menu.back'), 'button-secondary menu-back', onBack),
     );
     this.panel.append(content);
   }

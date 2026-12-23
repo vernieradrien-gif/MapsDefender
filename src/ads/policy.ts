@@ -20,6 +20,11 @@ export function dayOf(time: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Gemmes offertes contre une pub sur l'accueil : combien de fois encore aujourd'hui. */
+export function dailyGemsLeft(ads: { dailyDay: string; dailyCount: number }, now: number, max: number): number {
+  return ads.dailyDay === dayOf(now) ? Math.max(0, max - ads.dailyCount) : max;
+}
+
 export function canShowInterstitial(pacing: AdPacing, now: number, minSeconds: number): boolean {
   if (pacing.day !== dayOf(now) || pacing.gamesToday <= 1) return false;
   return now - pacing.lastInterstitialAt >= minSeconds * 1000;

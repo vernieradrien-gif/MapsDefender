@@ -3,13 +3,13 @@ import { createAdMobService } from './admob';
 import { createFakeAdService } from './fakeAd';
 
 // Interface publicitaire unique du jeu. Sur Android (Capacitor) : AdMob avec
-// les identifiants de TEST uniquement et le consentement RGPD (UMP). Sur le
+// le consentement RGPD (UMP) et, dans le dépôt, des identifiants de TEST (ids.ts). Sur le
 // web : une fausse publicité de quelques secondes, pour tester les parcours.
 // Règle : jamais de publicité pendant une vague (voir policy.ts).
 
 export type RewardedResult = 'rewarded' | 'dismissed' | 'unavailable';
 
-export type RewardedPlacement = 'double-gems' | 'continue' | 'boost';
+export type RewardedPlacement = 'double-gems' | 'continue' | 'boost' | 'supply' | 'repair' | 'daily-gems';
 
 export interface AdService {
   /** Prépare le service (consentement RGPD au premier lancement sur Android). */

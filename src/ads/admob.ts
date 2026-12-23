@@ -1,16 +1,12 @@
+import { adUnitIds } from './ids';
 import type { AdService, RewardedResult } from './index';
 
-// AdMob sur Android, chargé seulement sur l'appli native. Identifiants de
-// TEST de Google uniquement (jamais de vrais identifiants dans le dépôt).
-// L'identifiant d'application de test est déclaré dans
-// android/app/src/main/AndroidManifest.xml.
+// AdMob sur Android, chargé seulement sur l'appli native. Les identifiants
+// viennent de ids.ts : ceux de TEST de Google, sauf construction de publication.
 
-export const ADMOB_TEST_IDS = {
-  app: 'ca-app-pub-3940256099942544~3347511713',
-  banner: 'ca-app-pub-3940256099942544/6300978111',
-  interstitial: 'ca-app-pub-3940256099942544/1033173712',
-  rewarded: 'ca-app-pub-3940256099942544/5224354917',
-} as const;
+const ids = adUnitIds(import.meta.env);
+/** Une vidéo préparée d'avance expire au bout d'une heure chez AdMob : on la recharge avant. */
+const REWARDED_MAX_AGE_MS = 50 * 60 * 1000;
 
 type AdMobModule = typeof import('@capacitor-community/admob');
 type Listener = Promise<{ remove(): Promise<void> }>;
@@ -40,6 +36,9 @@ async function untilClosed(
 export function createAdMobService(): AdService {
   let ready: Promise<AdMobModule> | null = null;
   let consent: Promise<void> | null = null;
+  /** Selon le consentement : sans lui, aucune publicité n'est demandée. */
+  let canRequestAds = false;
+  let rewardedReady: { at: number; done: Promise<unknown> } | null = null;
   let bannerWanted = false;
   let bannerShown = false;
 
@@ -47,7 +46,10 @@ export function createAdMobService(): AdService {
   const initialize = () =>
     (ready ??= (async () => {
       const mod = await import('@capacitor-community/admob');
-      await mod.AdMob.initialize({ initializeForTesting: true });
+      await mod.AdMob.initialize({
+        initializeForTesting: ids.testing,
+        maxAdContentRating: mod.MaxAdContentRating.ParentalGuidance,
+      });
       return mod;
     })().catch((error: unknown) => {
       ready = null;
@@ -60,10 +62,12 @@ export function createAdMobService(): AdService {
   const ensureConsent = (mod: AdMobModule) =>
     (consent ??= (async () => {
       try {
-        const info = await mod.AdMob.requestConsentInfo();
+        let info = await mod.AdMob.requestConsentInfo();
         if (info.isConsentFormAvailable && info.status === mod.AdmobConsentStatus.REQUIRED) {
-          await mod.AdMob.showConsentForm();
+          info = await mod.AdMob.showConsentForm();
         }
+        canRequestAds = info.canRequestAds;
+        if (!canRequestAds) consent = null;
       } catch (error) {
         console.warn('Consentement publicitaire non obtenu', error);
         consent = null;
@@ -73,19 +77,38 @@ export function createAdMobService(): AdService {
   const load = async () => {
     const mod = await initialize();
     await ensureConsent(mod);
+    if (!canRequestAds) throw new Error('Publicités non autorisées par le consentement');
     return mod;
   };
+
+  // Vidéo récompensée chargée d'avance, pour qu'elle s'ouvre dès l'appui.
+  const prepareRewarded = (mod: AdMobModule): Promise<unknown> => {
+    if (rewardedReady && Date.now() - rewardedReady.at < REWARDED_MAX_AGE_MS) return rewardedReady.done;
+    const done = mod.AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: ids.testing });
+    const ready = { at: Date.now(), done };
+    rewardedReady = ready;
+    done.catch(() => {
+      if (rewardedReady === ready) rewardedReady = null;
+    });
+    return done;
+  };
+
+  // Hauteur de la bannière, pour que l'accueil lui laisse la place.
+  const setBannerHeight = (px: number) => document.documentElement.style.setProperty('--ad-height', `${px}px`);
 
   const removeBanner = async (mod: AdMobModule) => {
     await mod.AdMob.removeBanner();
     bannerShown = false;
+    setBannerHeight(0);
   };
 
   return {
     native: true,
     prepare: async () => {
       try {
-        await load();
+        const mod = await load();
+        void prepareRewarded(mod).catch(() => {});
+        void mod.AdMob.addListener(mod.BannerAdPluginEvents.SizeChanged, (size) => setBannerHeight(bannerWanted ? size.height : 0));
       } catch (error) {
         console.warn('AdMob indisponible', error);
       }
@@ -95,9 +118,10 @@ export function createAdMobService(): AdService {
     // le joueur la ferme avant la fin. Le jeu reste figé jusqu'à la fermeture.
     showRewarded: async (): Promise<RewardedResult> => {
       try {
-        const { AdMob, RewardAdPluginEvents } = await load();
+        const mod = await load();
+        const { AdMob, RewardAdPluginEvents } = mod;
         let rewarded = false;
-        return await untilClosed(
+        const result = await untilClosed(
           [
             AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
               rewarded = true;
@@ -108,10 +132,13 @@ export function createAdMobService(): AdService {
             AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => done('unavailable')),
           ],
           async () => {
-            await AdMob.prepareRewardVideoAd({ adId: ADMOB_TEST_IDS.rewarded, isTesting: true });
+            await prepareRewarded(mod);
+            rewardedReady = null;
             void AdMob.showRewardVideoAd().catch(() => {});
           },
         );
+        void prepareRewarded(mod).catch(() => {});
+        return result;
       } catch {
         return 'unavailable';
       }
@@ -126,7 +153,7 @@ export function createAdMobService(): AdService {
             AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, () => done('unavailable')),
           ],
           async () => {
-            await AdMob.prepareInterstitial({ adId: ADMOB_TEST_IDS.interstitial, isTesting: true });
+            await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: ids.testing });
             void AdMob.showInterstitial().catch(() => {});
           },
         );
@@ -141,8 +168,8 @@ export function createAdMobService(): AdService {
         .then(async (mod) => {
           if (!bannerWanted || bannerShown) return;
           await mod.AdMob.showBanner({
-            adId: ADMOB_TEST_IDS.banner,
-            isTesting: true,
+            adId: ids.banner,
+            isTesting: ids.testing,
             position: mod.BannerAdPosition.BOTTOM_CENTER,
             adSize: mod.BannerAdSize.ADAPTIVE_BANNER,
           });
@@ -158,8 +185,9 @@ export function createAdMobService(): AdService {
     },
     showPrivacyOptions: async () => {
       try {
-        const { AdMob } = await load();
+        const { AdMob } = await initialize();
         await AdMob.showPrivacyOptionsForm();
+        canRequestAds = (await AdMob.requestConsentInfo()).canRequestAds;
         return true;
       } catch {
         return false;
