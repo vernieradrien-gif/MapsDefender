@@ -25,7 +25,7 @@ export class Camera {
   private bounds: Bounds = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   private view: ViewRect = { x: 0, y: 0, width: 1, height: 1 };
   /** Point du monde au centre de la zone visible (null : centre de la carte). */
-  private center: Vec2 | null = null;
+  private centerPoint: Vec2 | null = null;
 
   /** Cadre la carte dans la zone visible ; le zoom et le point visé sont conservés. */
   fit(bounds: Bounds, view: ViewRect, padding: number): void {
@@ -47,7 +47,7 @@ export class Camera {
     const scale = this.fitScale * this.zoom;
     const offX = sx - anchor.x * scale;
     const offY = sy - anchor.y * scale;
-    this.center = {
+    this.centerPoint = {
       x: (this.view.x + this.view.width / 2 - offX) / scale,
       y: (this.view.y + this.view.height / 2 - offY) / scale,
     };
@@ -57,17 +57,24 @@ export class Camera {
 
   /** Déplace la vue de (dx, dy) pixels. Renvoie vrai si la vue a changé. */
   panBy(dx: number, dy: number): boolean {
-    const c = this.center ?? centerOf(this.bounds);
+    const c = this.centerPoint ?? centerOf(this.bounds);
     const before = { x: this.offsetX, y: this.offsetY };
-    this.center = { x: c.x - dx / this.scale, y: c.y - dy / this.scale };
+    this.centerPoint = { x: c.x - dx / this.scale, y: c.y - dy / this.scale };
     this.apply();
     return before.x !== this.offsetX || before.y !== this.offsetY;
+  }
+
+  /** Zoom autour du centre de la carte (animation). */
+  centerAt(zoom: number): void {
+    this.zoom = zoom;
+    this.centerPoint = null;
+    this.apply();
   }
 
   /** Revient à la carte entière. */
   reset(): void {
     this.zoom = 1;
-    this.center = null;
+    this.centerPoint = null;
     this.apply();
   }
 
@@ -94,13 +101,13 @@ export class Camera {
     this.zoom = clamp(this.zoom, this.minZoom, this.maxZoom);
     this.scale = this.fitScale * this.zoom;
     const b = this.bounds;
-    const c = this.center ?? centerOf(b);
+    const c = this.centerPoint ?? centerOf(b);
     const halfW = this.view.width / 2 / this.scale;
     const halfH = this.view.height / 2 / this.scale;
     const m = this.zoom > 1 ? this.overscroll : 0;
     const x = clampAxis(c.x, b.minX - m, b.maxX + m, halfW);
     const y = clampAxis(c.y, b.minY - m, b.maxY + m, halfH);
-    if (this.center) this.center = { x, y };
+    if (this.centerPoint) this.centerPoint = { x, y };
     this.offsetX = this.view.x + this.view.width / 2 - x * this.scale;
     this.offsetY = this.view.y + this.view.height / 2 - y * this.scale;
   }

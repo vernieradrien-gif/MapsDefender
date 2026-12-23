@@ -15,7 +15,14 @@ export const theme = {
   font: "'Fredoka Variable', 'Fredoka', system-ui, sans-serif",
 
   /** Zoom maximal (× la carte entière) et marge visible au-delà de la carte quand on est zoomé (m). */
-  camera: { maxZoom: 4, overscroll: 50 },
+  camera: {
+    maxZoom: 4,
+    overscroll: 50,
+    /** Hauteur (m) de la carte de référence : au-delà, le zoom maximal augmente d'autant. */
+    referenceHeight: 900,
+    /** Durée du dézoom quand une carrière passe à une carte plus grande (s). */
+    growSeconds: 1.8,
+  },
 
   /** Hauteur projetée : 1 m de hauteur = heightFactor m vers le haut de l'écran. */
   heightFactor: 0.5,
@@ -115,6 +122,8 @@ export const theme = {
     diffuseur: { main: '#ffffff', dark: '#cfe3e1', accent: '#3a86c8' },
     laser: { main: '#ffffff', dark: '#d5dbe8', accent: '#7b5cff' },
     purificateur: { main: '#ffffff', dark: '#cfe3e1', accent: '#36c2b4' },
+    ioniseur: { main: '#ffffff', dark: '#d5dbe8', accent: '#e0a100' },
+    relais: { main: '#ffffff', dark: '#d9d5e6', accent: '#d9569b' },
   } as Record<string, { main: string; dark: string; accent: string }>,
   towerBody: '#2bb3a6',
   towerBodyDark: '#1f8f85',
@@ -134,6 +143,10 @@ export const theme = {
   capsule: { fill: '#ffffff', band: '#3a86c8' },
   cloud: { fill: 'rgba(190, 240, 235, 0.55)', edge: 'rgba(120, 210, 200, 0.8)' },
   beam: { core: '#f3eeff', glow: 'rgba(123, 92, 255, 0.55)' },
+  /** Décharge de l'ioniseur. */
+  spark: { core: '#fffbe6', glow: 'rgba(240, 180, 20, 0.7)' },
+  /** Zone d'un relais. */
+  support: { fill: 'rgba(217, 86, 155, 0.06)', ring: 'rgba(217, 86, 155, 0.45)' },
   field: { fill: 'rgba(54, 194, 180, 0.10)', ring: 'rgba(54, 194, 180, 0.55)' },
 
   hpBar: { back: 'rgba(40, 50, 70, 0.55)', good: '#3fbf6b', mid: '#ffcc4d', low: '#ff5a6e' },

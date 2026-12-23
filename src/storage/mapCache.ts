@@ -1,4 +1,5 @@
 import type { GameMap } from '../game/types';
+import type { CareerMaps } from '../geo/career';
 import type { PlaceMap, PlaceMapInfo } from '../geo/placeMap';
 
 // Cartes générées gardées sur l'appareil (IndexedDB) : rouvertes sans réseau,
@@ -11,12 +12,17 @@ export interface MapStore {
   put(place: PlaceMap): Promise<void>;
   putInfo(info: PlaceMapInfo): Promise<void>;
   remove(key: string): Promise<void>;
+  /** Cartes des carrières, rangées à part. */
+  getCareer(id: string): Promise<CareerMaps | null>;
+  putCareer(career: CareerMaps): Promise<void>;
+  removeCareer(id: string): Promise<void>;
 }
 
 /** Rangement en mémoire (navigation privée, tests) : perdu à la fermeture. */
 export function memoryStore(): MapStore {
   const infos = new Map<string, PlaceMapInfo>();
   const maps = new Map<string, GameMap>();
+  const careers = new Map<string, CareerMaps>();
   return {
     infos: async () => [...infos.values()],
     getMap: async (key) => maps.get(key) ?? null,
@@ -31,11 +37,18 @@ export function memoryStore(): MapStore {
       infos.delete(key);
       maps.delete(key);
     },
+    getCareer: async (id) => careers.get(id) ?? null,
+    putCareer: async (career) => {
+      careers.set(career.id, career);
+    },
+    removeCareer: async (id) => {
+      careers.delete(id);
+    },
   };
 }
 
 const DB_NAME = 'streetdefense';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function done<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -61,8 +74,15 @@ export async function indexedDbStore(): Promise<MapStore | null> {
       const db = open.result;
       if (!db.objectStoreNames.contains('infos')) db.createObjectStore('infos', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('maps')) db.createObjectStore('maps');
+      if (!db.objectStoreNames.contains('careers')) db.createObjectStore('careers', { keyPath: 'id' });
     };
-    const db = await done(open);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+      // Le jeu est resté ouvert ailleurs dans une ancienne version : cartes en mémoire pour cette fois.
+      open.onblocked = () => reject(new Error('base occupée'));
+    });
+    db.onversionchange = () => db.close();
     return {
       infos: () => done(db.transaction('infos').objectStore('infos').getAll() as IDBRequest<PlaceMapInfo[]>),
       getMap: async (key) => ((await done(db.transaction('maps').objectStore('maps').get(key))) as GameMap | undefined) ?? null,
@@ -81,6 +101,18 @@ export async function indexedDbStore(): Promise<MapStore | null> {
         const tx = db.transaction(['infos', 'maps'], 'readwrite');
         tx.objectStore('maps').delete(key);
         tx.objectStore('infos').delete(key);
+        await finished(tx);
+      },
+      getCareer: async (id) =>
+        ((await done(db.transaction('careers').objectStore('careers').get(id))) as CareerMaps | undefined) ?? null,
+      putCareer: async (career) => {
+        const tx = db.transaction('careers', 'readwrite');
+        tx.objectStore('careers').put(career);
+        await finished(tx);
+      },
+      removeCareer: async (id) => {
+        const tx = db.transaction('careers', 'readwrite');
+        tx.objectStore('careers').delete(id);
         await finished(tx);
       },
     };
@@ -135,6 +167,18 @@ export class MapCache {
       await this.store.remove(info.key);
       excess--;
     }
+  }
+
+  career(id: string): Promise<CareerMaps | null> {
+    return this.store.getCareer(id);
+  }
+
+  saveCareer(career: CareerMaps): Promise<void> {
+    return this.store.putCareer(career);
+  }
+
+  removeCareer(id: string): Promise<void> {
+    return this.store.removeCareer(id);
   }
 
   /** Note qu'une partie commence sur cette carte. */

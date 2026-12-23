@@ -1687,3 +1687,213 @@ li.end-more {
     box-shadow: 0 0 0 5px rgba(217, 72, 15, 0.75);
   }
 }
+
+/* --- Étoiles et difficultés ------------------------------------------------ */
+
+.star-row {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.star-row svg {
+  width: 15px;
+  height: 15px;
+}
+
+.map-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.map-stars svg {
+  width: 15px;
+  height: 15px;
+}
+
+.difficulty-row {
+  width: 100%;
+}
+
+.difficulty-row .radius-option {
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 54px;
+  padding: 4px 6px;
+  font-size: 15px;
+}
+
+.difficulty-row .radius-option.closed {
+  color: var(--muted);
+}
+
+.difficulty-row .radius-option.closed > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.difficulty-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.end-stars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.end-stars .star-row svg {
+  width: 34px;
+  height: 34px;
+}
+
+.end-stars small {
+  color: var(--muted);
+}
+
+.end-tower {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.end-tower svg {
+  width: 34px;
+  height: 34px;
+}
+
+/* --- Dispositifs à débloquer ------------------------------------------------ */
+
+.tower-unlock > svg {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.tower-unlock > svg:last-child {
+  width: 24px;
+  height: 24px;
+  color: var(--ok);
+}
+
+.tower-unlock.locked > svg:first-child {
+  opacity: 0.55;
+}
+
+.tower-lock svg {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+/* --- Carrière --------------------------------------------------------------- */
+
+.button-career {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 0;
+  min-height: 62px;
+  padding-block: 8px;
+}
+
+.button-career small {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.career-card {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  text-align: left;
+}
+
+.career-card > strong {
+  font-size: 18px;
+}
+
+.career-card > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.career-state {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.career-state small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.stage-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stage-box {
+  display: grid;
+  place-items: center;
+  border: 2px solid #8a90a5;
+  border-radius: 5px;
+}
+
+.stage-box svg {
+  width: 80%;
+  height: 80%;
+}
+
+.stage.done .stage-box {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: #fff;
+}
+
+.stage.current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage.current .stage-box {
+  border-color: var(--coral);
+  background: rgba(14, 125, 116, 0.18);
+}
+
+/* La condition doit rester bien lisible : seul le dessin est estompé. */
+.tower-unlock.locked {
+  opacity: 1;
+}

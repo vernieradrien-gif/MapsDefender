@@ -63,6 +63,8 @@ interface Beam {
   type: string;
   toX: number;
   toY: number;
+  /** Saut d'un virus au suivant : part du sol. */
+  jump: boolean;
   age: number;
 }
 
@@ -100,8 +102,8 @@ export class Effects {
           }
           break;
         case 'beam':
-          this.beams.push({ fromX: e.fromX, fromY: e.fromY, elevation: elevationOf(e.towerId), type: e.towerType, toX: e.toX, toY: e.toY, age: 0 });
-          this.burst(e.toX, e.toY, 2, 5, () => theme.beam.core, 60, -40);
+          this.beams.push({ fromX: e.fromX, fromY: e.fromY, elevation: elevationOf(e.towerId), type: e.towerType, toX: e.toX, toY: e.toY, jump: e.jump === true, age: 0 });
+          this.burst(e.toX, e.toY, 2, e.towerType === 'ioniseur' ? 3 : 5, () => (e.towerType === 'ioniseur' ? theme.spark.core : theme.beam.core), 60, -40);
           break;
         case 'impact':
           if (e.radius > 0) {
@@ -230,19 +232,30 @@ export class Effects {
     for (const b of this.beams) {
       const k = b.age / BEAM_LIFE;
       const x1 = cam.sx(b.fromX);
-      const y1 = cam.sy(b.fromY) - liftPx(cam, b.elevation) - (towerMuzzleHeight(b.type) + 3) * unit;
+      const y1 = b.jump ? cam.sy(b.fromY) - 6 * unit : cam.sy(b.fromY) - liftPx(cam, b.elevation) - (towerMuzzleHeight(b.type) + 3) * unit;
+      const spark = b.type === 'ioniseur';
+      const colors = spark ? theme.spark : theme.beam;
       const x2 = cam.sx(b.toX);
       const y2 = cam.sy(b.toY) - 6 * unit;
       ctx.lineCap = 'round';
       ctx.globalAlpha = 1 - k;
-      ctx.strokeStyle = theme.beam.glow;
-      ctx.lineWidth = 6 * unit;
+      ctx.strokeStyle = colors.glow;
+      ctx.lineWidth = (spark ? 4 : 6) * unit;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
+      if (spark) {
+        // Décharge en zigzag, de part et d'autre de la ligne droite.
+        const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+        for (let i = 1; i < 5; i++) {
+          const side = ((i % 2) * 2 - 1) * 3.5 * unit;
+          const f = i / 5;
+          ctx.lineTo(x1 + (x2 - x1) * f - ((y2 - y1) / len) * side, y1 + (y2 - y1) * f + ((x2 - x1) / len) * side);
+        }
+      }
       ctx.lineTo(x2, y2);
       ctx.stroke();
-      ctx.strokeStyle = theme.beam.core;
-      ctx.lineWidth = 2 * unit;
+      ctx.strokeStyle = colors.core;
+      ctx.lineWidth = (spark ? 1.6 : 2) * unit;
       ctx.stroke();
     }
 

@@ -1,6 +1,8 @@
-import { STAT_IDS } from '../config';
+import { loadConfig, STAT_IDS } from '../config';
 import { emptyStats, type PlayerStats } from '../game/achievements';
-import type { GameSnapshot } from '../game/game';
+import { newCareer, type CareerProgress } from '../game/career';
+import { countStars, starsFor, type StarRecord } from '../game/difficulty';
+import type { CarriedTower, GameSnapshot } from '../game/game';
 import type { UpgradeLevels } from '../game/progression';
 import { readJSON, removeKey, writeJSON } from './index';
 
@@ -16,9 +18,28 @@ export interface MapRecord {
   plays: number;
   /** Date de la dernière partie (AAAA-MM-JJ). */
   lastPlayed: string;
+  /** Étoiles gagnées, par difficulté. */
+  stars: StarRecord;
+}
+
+/** Carrière commencée : le lieu (pour refaire ses cartes au besoin) et l'avancement. */
+export interface CareerEntry {
+  id: string;
+  name: string;
+  detail: string;
+  /** Centre du lieu ; null pour un quartier imaginaire (refait à partir de la graine). */
+  center: { lat: number; lon: number } | null;
+  seed: number;
+  precise: boolean;
+  /** Rayon de chaque étape jouable (m). */
+  radii: number[];
+  lastPlayed: number;
+  progress: CareerProgress;
 }
 
 export interface Settings {
+  /** Difficulté choisie (ramenée à une difficulté ouverte sur la carte jouée). */
+  difficulty: string;
   speedIndex: number;
   mapId: string;
   sound: boolean;
@@ -36,6 +57,9 @@ export interface Progress {
   /** Compteurs et succès débloqués (identifiants). */
   stats: PlayerStats;
   achievements: string[];
+  /** Dispositifs débloqués (en plus de ceux du départ). */
+  towers: string[];
+  careers: CareerEntry[];
   settings: Settings;
   /**
    * Rythme des interstitiels (dernier affiché en ms, parties du jour) et
@@ -47,6 +71,8 @@ export interface Progress {
 export interface SavedGame {
   savedAt: number;
   snapshot: GameSnapshot;
+  /** Gemmes déjà versées et partie déjà comptée (« Continuer », mode sans fin). */
+  awarded?: { gems: number; starGems: number };
 }
 
 const KEY = 'progress';
@@ -62,7 +88,9 @@ export function defaultProgress(): Progress {
     records: {},
     stats: emptyStats(),
     achievements: [],
-    settings: { speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, tutorialDone: false },
+    towers: [],
+    careers: [],
+    settings: { difficulty: 'normal', speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, tutorialDone: false },
     ads: { lastInterstitialAt: 0, day: '', gamesToday: 0, dailyDay: '', dailyCount: 0 },
   };
 }
@@ -97,12 +125,16 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
         bestScore: Math.max(0, num(r.bestScore, 0)),
         plays: Math.max(0, num(r.plays, 0)),
         lastPlayed: str(r.lastPlayed, ''),
+        stars: readStars(r),
       };
     }
   }
+  p.careers = Array.isArray(raw.careers) ? raw.careers.map(readCareer).filter((c) => c !== null) : [];
   readStats(p, raw);
+  readTowers(p, raw);
   if (isRecord(raw.settings)) {
     p.settings.speedIndex = Math.max(0, Math.floor(num(raw.settings.speedIndex, 0)));
+    p.settings.difficulty = str(raw.settings.difficulty, p.settings.difficulty);
     p.settings.mapId = str(raw.settings.mapId, p.settings.mapId);
     p.settings.sound = raw.settings.sound !== false;
     p.settings.vibration = raw.settings.vibration !== false;
@@ -120,6 +152,63 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
   return p;
 }
 
+/** Étoiles d'un lieu ; avant la version 1.1, celles que le record permet de retrouver. */
+function readStars(record: Record<string, unknown>): StarRecord {
+  const { difficulties, starWaves } = loadConfig();
+  const stars: StarRecord = {};
+  if (isRecord(record.stars)) {
+    for (const d of difficulties) {
+      const n = Math.min(starWaves.length, Math.max(0, Math.floor(num(record.stars[d.id], 0))));
+      if (n > 0) stars[d.id] = n;
+    }
+    return stars;
+  }
+  const n = starsFor(num(record.bestWave, 0) - 1, starWaves);
+  if (n > 0) stars[difficulties[0]!.id] = n;
+  return stars;
+}
+
+function readCareer(raw: unknown): CareerEntry | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !isRecord(raw.progress) || !Array.isArray(raw.radii)) return null;
+  const center = isRecord(raw.center) ? { lat: num(raw.center.lat, NaN), lon: num(raw.center.lon, NaN) } : null;
+  if (center && !(Number.isFinite(center.lat) && Number.isFinite(center.lon))) return null;
+  const radii = raw.radii.filter((r): r is number => typeof r === 'number' && r > 0);
+  const progress = newCareer();
+  progress.stage = Math.min(radii.length, Math.max(0, Math.floor(num(raw.progress.stage, 0))));
+  progress.failures = Math.max(0, Math.floor(num(raw.progress.failures, 0)));
+  progress.money = Math.max(0, Math.floor(num(raw.progress.money, 0)));
+  progress.towers = Array.isArray(raw.progress.towers) ? raw.progress.towers.filter(isCarriedTower) : [];
+  return {
+    id: raw.id,
+    name: str(raw.name, raw.id),
+    detail: str(raw.detail, ''),
+    center,
+    seed: num(raw.seed, 0),
+    precise: raw.precise === true,
+    radii,
+    lastPlayed: num(raw.lastPlayed, 0),
+    progress,
+  };
+}
+
+const isCarriedTower = (v: unknown): v is CarriedTower =>
+  isRecord(v) &&
+  typeof v.type === 'string' &&
+  [v.level, v.invested, v.x, v.y].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+  (v.buildingId === null || typeof v.buildingId === 'number');
+
+/**
+ * Dispositifs débloqués. Avant la version 1.1, tout le monde avait le
+ * Purificateur et le Laser : un joueur qui a déjà joué les garde.
+ */
+function readTowers(p: Progress, raw: Record<string, unknown>): void {
+  if (Array.isArray(raw.towers)) {
+    p.towers = [...new Set(raw.towers.filter((id): id is string => typeof id === 'string'))];
+  } else if (p.stats.games > 0) {
+    p.towers = loadConfig().towers.filter((t) => t.unlock?.stat === 'bestWave').map((t) => t.id);
+  }
+}
+
 /** Compteurs et succès ; avant la version 1.0, ce que les records permettent de retrouver. */
 function readStats(p: Progress, raw: Record<string, unknown>): void {
   const saved = isRecord(raw.stats) ? raw.stats : {};
@@ -127,6 +216,7 @@ function readStats(p: Progress, raw: Record<string, unknown>): void {
   const records = Object.values(p.records);
   p.stats.places = Math.max(p.stats.places, records.length);
   p.stats.games = Math.max(p.stats.games, records.reduce((sum, r) => sum + r.plays, 0));
+  p.stats.stars = Math.max(p.stats.stars, records.reduce((sum, r) => sum + countStars(r.stars), 0));
   // Le record compte la vague atteinte : les précédentes sont donc terminées.
   p.stats.bestWave = Math.max(p.stats.bestWave, ...records.map((r) => r.bestWave - 1));
   if (Array.isArray(raw.achievements)) {
@@ -145,10 +235,12 @@ export function saveProgress(p: Progress): void {
 /**
  * Enregistre une partie terminée : record du lieu et parties du jour.
  * `countPlay` faux : la même partie se termine à nouveau après « Continuer »,
- * seuls les records sont mis à jour.
+ * seuls les records sont mis à jour. `mapId` null : étape de carrière, sans record de lieu.
  */
-export function recordGame(p: Progress, mapId: string, wave: number, score: number, day: string, countPlay = true): Progress {
-  const old = p.records[mapId] ?? { bestWave: 0, bestScore: 0, plays: 0, lastPlayed: '' };
+export function recordGame(p: Progress, mapId: string | null, wave: number, score: number, day: string, countPlay = true): Progress {
+  const ads = countPlay ? { ...p.ads, day, gamesToday: p.ads.day === day ? p.ads.gamesToday + 1 : 1 } : p.ads;
+  if (mapId === null) return { ...p, ads };
+  const old = p.records[mapId] ?? { bestWave: 0, bestScore: 0, plays: 0, lastPlayed: '', stars: {} };
   return {
     ...p,
     records: {
@@ -158,10 +250,23 @@ export function recordGame(p: Progress, mapId: string, wave: number, score: numb
         bestScore: Math.max(old.bestScore, score),
         plays: old.plays + (countPlay ? 1 : 0),
         lastPlayed: day,
+        stars: old.stars,
       },
     },
-    ads: countPlay ? { ...p.ads, day, gamesToday: p.ads.day === day ? p.ads.gamesToday + 1 : 1 } : p.ads,
+    ads,
   };
+}
+
+/** Étoiles d'une partie sur un lieu déjà enregistré ; renvoie le nombre de nouvelles étoiles (modifie `p`). */
+export function recordStars(p: Progress, mapId: string, difficulty: string, stars: number): number {
+  const record = p.records[mapId];
+  if (!record) return 0;
+  const gained = Math.max(0, stars - (record.stars[difficulty] ?? 0));
+  if (gained > 0) {
+    record.stars = { ...record.stars, [difficulty]: stars };
+    p.stats.stars += gained;
+  }
+  return gained;
 }
 
 // --- Export / import en code texte ---------------------------------------------
@@ -189,10 +294,10 @@ const fromBase64Url = (code: string) => {
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 };
 
-/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records, succès). */
+/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records, succès, dispositifs, carrières). */
 export function exportProgress(p: Progress): string {
-  const { gems, upgrades, records, stats, achievements } = p;
-  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records, stats, achievements }));
+  const { gems, upgrades, records, stats, achievements, towers, careers } = p;
+  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records, stats, achievements, towers, careers }));
   return `${CODE_PREFIX}.${body}.${checksum(body)}`;
 }
 
@@ -215,8 +320,8 @@ export function loadSavedGame(): SavedGame | null {
   return saved && isRecord(saved.snapshot) && saved.snapshot.version === 2 ? saved : null;
 }
 
-export function saveGame(snapshot: GameSnapshot, now: number): void {
-  writeJSON(SAVE_KEY, { savedAt: now, snapshot } satisfies SavedGame);
+export function saveGame(snapshot: GameSnapshot, now: number, awarded?: SavedGame['awarded']): void {
+  writeJSON(SAVE_KEY, { savedAt: now, snapshot, ...(awarded ? { awarded } : {}) } satisfies SavedGame);
 }
 
 export function clearSavedGame(): void {

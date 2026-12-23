@@ -2,7 +2,7 @@ import type { AchievementProgress } from '../game/achievements';
 import type { AchievementConfig } from '../config';
 import { formatNumber, t } from '../i18n';
 import { el, escapeHtml } from './dom';
-import { achievementIcon, icons } from './icons';
+import { achievementIcon, icons, towerIcon } from './icons';
 import { button } from './menus';
 import { Overlay } from './screens';
 
@@ -56,7 +56,7 @@ export class AchievementsScreen extends Overlay {
 /** Annonce d'un succès pendant la partie : une à la fois, sans rien bloquer. */
 export class AchievementBanner {
   private readonly root: HTMLElement;
-  private readonly queue: AchievementConfig[] = [];
+  private readonly queue: { icon: string; kicker: string; name: string; gems: number }[] = [];
   private showing = false;
 
   constructor(parent: HTMLElement) {
@@ -67,7 +67,15 @@ export class AchievementBanner {
   }
 
   push(achievements: readonly AchievementConfig[]): void {
-    this.queue.push(...achievements);
+    this.queue.push(
+      ...achievements.map((a) => ({ icon: achievementIcon(a.stat, true), kicker: t('achievements.unlocked'), name: achievementName(a), gems: a.gems })),
+    );
+    if (!this.showing) this.next();
+  }
+
+  /** Nouveau dispositif : annoncé avant les succès en attente. */
+  pushTower(id: string): void {
+    this.queue.unshift({ icon: towerIcon(id), kicker: t('towers.unlocked'), name: t(`tower.${id}.name`), gems: 0 });
     if (!this.showing) this.next();
   }
 
@@ -82,10 +90,10 @@ export class AchievementBanner {
     this.showing = a !== undefined;
     if (!a) return;
     this.root.innerHTML =
-      `<span class="achievement-icon">${achievementIcon(a.stat, true)}</span>` +
-      `<span class="achievement-text"><small>${escapeHtml(t('achievements.unlocked'))}</small>` +
-      `<strong>${escapeHtml(achievementName(a))}</strong></span>` +
-      `<span class="achievement-gems">${icons.gem}+${a.gems}</span>`;
+      `<span class="achievement-icon">${a.icon}</span>` +
+      `<span class="achievement-text"><small>${escapeHtml(a.kicker)}</small>` +
+      `<strong>${escapeHtml(a.name)}</strong></span>` +
+      (a.gems > 0 ? `<span class="achievement-gems">${icons.gem}+${a.gems}</span>` : '');
     this.root.classList.add('visible');
     setTimeout(() => {
       this.root.classList.remove('visible');

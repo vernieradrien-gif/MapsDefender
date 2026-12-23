@@ -7,12 +7,11 @@ import { shade, theme } from './theme';
 type Ctx = CanvasRenderingContext2D;
 
 /** Marqueur « + » d'un emplacement libre, posé sur un toit ou un socle. */
-export function drawSlotMarker(ctx: Ctx, x: number, y: number, u: number, time: number, selected: boolean): void {
-  const pulse = 1 + 0.08 * Math.sin(time * 4 + x * 0.05);
-  const r = 5.6 * u * (selected ? 1.35 : pulse);
+export function drawSlotMarker(ctx: Ctx, x: number, y: number, u: number, size: number, line: number): void {
+  const r = 5.6 * u * size;
   ctx.fillStyle = theme.slotMarker.fill;
   ctx.strokeStyle = theme.slotMarker.ring;
-  ctx.lineWidth = (selected ? 2.4 : 1.5) * u;
+  ctx.lineWidth = line * u;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
@@ -45,7 +44,7 @@ export interface TowerLook {
 
 /** Hauteur (px, à u = 1) du point d'où partent les tirs, au-dessus du support. */
 export function towerMuzzleHeight(type: string): number {
-  return type === 'laser' ? 16 : type === 'diffuseur' ? 9 : 10;
+  return type === 'laser' || type === 'ioniseur' ? 16 : type === 'diffuseur' ? 9 : 10;
 }
 
 /** Dispositif sanitaire sur sa plateforme ; (x, y) = haut du support (toit ou socle). */
@@ -109,6 +108,55 @@ export function drawTower(ctx: Ctx, x: number, y: number, u: number, look: Tower
     ctx.arc(lx, ly, 4.5 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+    return;
+  }
+
+  if (look.type === 'ioniseur') {
+    // Ioniseur : colonne à anneaux et sphère qui se charge avant chaque décharge.
+    cylinder(ctx, x, top, 5 * s, 4 * s, colors.main, colors.dark);
+    cylinder(ctx, x, top - 4 * s, 2.6 * s, 6 * s, colors.main, colors.dark);
+    for (const h of [5.5, 7.5, 9.5]) band(ctx, x, top - h * s, 3.4 * s, colors.accent, s * 0.7);
+    const cy = top - 13 * s;
+    ctx.globalAlpha = 0.2 + 0.35 * look.readiness;
+    ctx.fillStyle = colors.accent;
+    ctx.beginPath();
+    ctx.arc(x, cy, (4.6 + 1.6 * look.readiness) * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, cy, 3.4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    ctx.arc(x - 1.1 * s, cy - 1.1 * s, 1.1 * s, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (look.type === 'relais') {
+    // Relais : mât et antenne, avec une onde qui rayonne vers les voisins.
+    cylinder(ctx, x, top, 5.4 * s, 3.4 * s, colors.main, colors.dark);
+    band(ctx, x, top - 1.8 * s, 5.4 * s, colors.accent, s);
+    const tip = top - 13 * s;
+    ctx.strokeStyle = '#8a8f9c';
+    ctx.lineWidth = 1.5 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, top - 3.4 * s);
+    ctx.lineTo(x, tip);
+    ctx.stroke();
+    const wave = (look.time * 0.8) % 1;
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 1.3 * s;
+    ctx.globalAlpha = 1 - wave;
+    ctx.beginPath();
+    ctx.arc(x, tip, (3 + 5 * wave) * s, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = colors.accent;
+    ctx.beginPath();
+    ctx.arc(x, tip, 2.3 * s, 0, Math.PI * 2);
+    ctx.fill();
     return;
   }
 
