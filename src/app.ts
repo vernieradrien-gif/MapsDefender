@@ -356,7 +356,12 @@ export class App {
       this.feedback.suspend();
     });
     if (options.debug) this.exposeDebugHooks();
-    if (this.ads.native) void this.listenBackButton();
+    if (this.ads.native) {
+      void this.listenBackButton();
+      // Fenêtre du système par-dessus le jeu (consentement affiché en retard, volet des notifications).
+      // Événement envoyé par MainActivity : la WebView ne donne pas « blur » de façon fiable.
+      window.addEventListener('gamecovered', () => this.pause());
+    }
 
     this.layout();
     this.showHome();

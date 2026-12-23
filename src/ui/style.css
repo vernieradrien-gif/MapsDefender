@@ -1499,7 +1499,7 @@ body {
 
 .achievement-banner {
   position: absolute;
-  top: calc(max(10px, var(--safe-top)) + 134px);
+  top: calc(max(10px, var(--safe-top)) + 150px);
   left: 50%;
   width: min(calc(100% - 32px), 340px);
   transform: translate(-50%, -10px);

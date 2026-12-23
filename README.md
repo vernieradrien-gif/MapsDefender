@@ -125,6 +125,7 @@ Choix faits sans validation explicite, à revoir si besoin.
 - **Serveurs de cartes** : overpass-api.de est retiré, car ses règles excluent presque tous les usages commerciaux. Restent OpenStreetMap France, private.coffee et VK Maps (Russie, dernier secours, indiqué dans la politique de confidentialité). La liste est lue dans `public/servers.json` : on peut en changer sans nouvelle version.
 - **Public visé : 13 ans et plus**, pour ne pas dépendre des règles « Familles » de Google.
 - **Croix bleu-vert ou blanche** partout : la croix rouge sur fond blanc est un emblème protégé par la loi.
+- **Vérifié sur un émulateur Android 16** : consentement (y compris refusé), tutoriel, vidéo récompensée de test et récompense, reprise de partie, pause automatique quand le volet des notifications ou une autre fenêtre passe devant. **Pas encore vérifié sur un vrai téléphone.**
 - **Pas fait** (jalon 5 du cahier des charges) : lien « Défier un ami », image de score, version web installable. Rien de cela n'est exigé par le Play Store.
 
 ### Serveurs de cartes et APK (novembre 2026)

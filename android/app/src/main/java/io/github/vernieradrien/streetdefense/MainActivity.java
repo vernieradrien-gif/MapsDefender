@@ -16,4 +16,11 @@ public class MainActivity extends BridgeActivity {
         // compte des barres du système avec les variables --safe-area-inset-*.
         EdgeToEdge.enable(this);
     }
+
+    /** Une fenêtre du système passe devant le jeu (volet, consentement) : il se met en pause. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && getBridge() != null) getBridge().triggerWindowJSEvent("gamecovered");
+    }
 }
