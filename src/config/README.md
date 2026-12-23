@@ -53,6 +53,8 @@ Adaptation à la carte : facteur = longueur moyenne des itinéraires / `referenc
 |---|---|
 | `total` | Nombre de vagues pour gagner (30). |
 | `prepSeconds` | Préparation avant la vague 1 (10 s). |
+| `firstGamePrepSeconds` | Préparation avant la vague 1 pendant le tutoriel de la première partie (60 s). |
+| `breakEvery`, `breakSeconds` | Pause toutes les `breakEvery` vagues (5) : la vague suivante attend que le quartier soit vide, puis `breakSeconds` (15 s). C'est le moment des bonus. |
 | `interWaveSeconds` | Compte à rebours avant la vague suivante, lancé quand le dernier virus d'une vague est apparu. Le bouton « Vague suivante » l'écourte. |
 | `hpGrowth` | PV d'un virus = PV de base × `hpGrowth`^(vague − 1) (1,135 ; 1,12 avant qu'il y ait un emplacement sur chaque bâtiment), boss compris. |
 | `countBase`, `countPerWave` | Nombre de virus = (`countBase + countPerWave × (vague − 1)`) × facteur de carte, arrondi. |
@@ -197,7 +199,21 @@ Effets des publicités récompensées et rythme des interstitiels. Jamais de pub
 | `gemsMultiplier` | « Doubler » en fin de partie : multiplicateur des gemmes gagnées (2). |
 | `boostMultiplier` | Boost proposé entre deux vagues : multiplicateur des crédits gagnés pendant la vague suivante (2). |
 | `interstitialMinSeconds` | Délai minimal entre deux interstitiels (180 s). Jamais après la première partie du jour. |
+| `supplyBase`, `supplyPerWave`, `supplyEvery` | Ravitaillement : `supplyBase + supplyPerWave × vagues lancées` crédits (60 + 12 × n), disponible à nouveau `supplyEvery` vagues plus tard (5). |
+| `repairHp`, `repairMax` | Réparation : PV rendus à la base (5), au plus `repairMax` fois par partie (2). |
+| `dailyGems`, `dailyGemsMax` | Gemmes du jour, sur l'accueil : gemmes par vidéo (5), vidéos par jour (3). |
 | `fakeAdSeconds` | Durée de la fausse publicité affichée sur le web (3 s). |
+
+## `achievements`
+
+Les succès (28). L'ordre est celui de la liste à l'écran ; nom : `achievement.<id>.name`, description tirée de la statistique : `achievement.stat.<stat>`, dans `src/i18n/fr.json`.
+
+| Champ | Rôle |
+|---|---|
+| `id` | Identifiant, unique. **Ne jamais le changer** : les joueurs perdraient ce succès. |
+| `stat` | Statistique suivie (liste `STAT_IDS` dans `src/config/index.ts`). |
+| `goal` | Valeur à atteindre. |
+| `gems` | Gemmes gagnées, une seule fois. |
 
 ## `debug`
 

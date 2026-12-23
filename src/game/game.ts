@@ -126,6 +126,10 @@ export interface GameSnapshot {
   freeTowers: number;
   boostedWave: number | null;
   revived: boolean;
+  /** Absents des sauvegardes d'avant la version 1.0. */
+  lastSupplyWave?: number | null;
+  repairs?: number;
+  damageTaken?: number;
   towers: { id: number; type: string; slotId: number; level: number; invested: number; cooldown: number; angle: number }[];
   enemies: { id: number; type: string; wave: number; pathIndex: number; distance: number; offset: number; hp: number; maxHp: number }[];
   projectiles: Omit<Projectile, 'prevX' | 'prevY' | 'alive'>[];
@@ -152,6 +156,8 @@ export interface GameOptions {
   mapFactor?: number;
   /** Effets des améliorations permanentes. */
   bonuses?: GameBonuses;
+  /** Remplace la préparation avant la vague 1 (s) : plus longue pour la première partie. */
+  prepSeconds?: number;
 }
 
 /**
@@ -198,6 +204,10 @@ export class Game {
   /** Vague dont les gains sont multipliés (pub récompensée), ou null. */
   private _boostedWave: number | null = null;
   private _revived = false;
+  /** Vagues lancées au dernier ravitaillement (pub récompensée), ou null. */
+  private _lastSupplyWave: number | null = null;
+  private _repairs = 0;
+  private _damageTaken = 0;
   /** Virus qui a fait tomber la base : sa vague sera soldée si la partie continue. */
   private pendingResolve: Enemy | null = null;
   private readonly sample: PathSample = { x: 0, y: 0, dirX: 1, dirY: 0 };
@@ -215,7 +225,7 @@ export class Game {
     this.startMoney = options.startMoney ?? scaledStartMoney(config, this.mapFactor) + this.bonuses.startMoney;
     this._freeTowers = this.bonuses.freeTowers;
     this._money = this.startMoney;
-    this._countdown = config.waves.prepSeconds;
+    this._countdown = options.prepSeconds ?? config.waves.prepSeconds;
     this.rng = new Rng(options.seed ?? map.seed);
     for (const e of config.enemies) this.enemyConfigs.set(e.id, e);
     for (const t of config.towers) this.towerConfigs.set(t.id, t);
@@ -245,6 +255,10 @@ export class Game {
   }
   get wavesCleared(): number {
     return this._wavesCleared;
+  }
+  /** PV perdus par la base depuis le début (les réparations ne les effacent pas). */
+  get damageTaken(): number {
+    return this._damageTaken;
   }
   /** Secondes avant le lancement automatique de la prochaine vague, ou null. */
   get nextWaveCountdown(): number | null {
@@ -424,6 +438,57 @@ export class Game {
     return true;
   }
 
+  /** Crédits du prochain ravitaillement (pub récompensée) : ils suivent l'avancée de la partie. */
+  get supplyAmount(): number {
+    const { supplyBase, supplyPerWave } = this.config.ads;
+    return supplyBase + supplyPerWave * this._wavesLaunched;
+  }
+
+  /** Vague après laquelle le ravitaillement sera de nouveau proposé. */
+  get nextSupplyWave(): number {
+    return this._lastSupplyWave === null ? this._wavesLaunched : this._lastSupplyWave + this.config.ads.supplyEvery;
+  }
+
+  get repairsLeft(): number {
+    return Math.max(0, this.config.ads.repairMax - this._repairs);
+  }
+
+  /** Ravitaillement : entre deux vagues, puis à nouveau après `supplyEvery` vagues. */
+  canSupply(): boolean {
+    return (
+      this._phase === 'running' &&
+      this.isCalm &&
+      this._wavesLaunched < this.totalWaves &&
+      (this._lastSupplyWave === null || this._wavesLaunched - this._lastSupplyWave >= this.config.ads.supplyEvery)
+    );
+  }
+
+  /** Ajoute les crédits du ravitaillement ; renvoie la somme, ou null si impossible. */
+  supply(): number | null {
+    if (!this.canSupply()) return null;
+    const amount = this.supplyAmount;
+    this._lastSupplyWave = this._wavesLaunched;
+    this._money += amount;
+    return amount;
+  }
+
+  /** Réparation de la base (pub récompensée) : entre deux vagues, `repairMax` fois par partie. */
+  canRepair(): boolean {
+    return (
+      this._phase === 'running' &&
+      this.isCalm &&
+      this._baseHp < this.baseMaxHp &&
+      this._repairs < this.config.ads.repairMax
+    );
+  }
+
+  repairBase(): boolean {
+    if (!this.canRepair()) return false;
+    this._repairs++;
+    this._baseHp = Math.min(this.baseMaxHp, this._baseHp + this.config.ads.repairHp);
+    return true;
+  }
+
   /** La prochaine vague peut être appelée en avance pendant le compte à rebours. */
   canCallNextWave(): boolean {
     return (
@@ -435,7 +500,7 @@ export class Game {
 
   callNextWave(): boolean {
     if (!this.canCallNextWave()) return false;
-    this.launchNextWave();
+    this.launchNextWave(true);
     return true;
   }
 
@@ -464,6 +529,9 @@ export class Game {
       freeTowers: this._freeTowers,
       boostedWave: this._boostedWave,
       revived: this._revived,
+      lastSupplyWave: this._lastSupplyWave,
+      repairs: this._repairs,
+      damageTaken: this._damageTaken,
       towers: this.towers.map((t) => ({
         id: t.id,
         type: t.config.id,
@@ -517,6 +585,9 @@ export class Game {
     game._freeTowers = snap.freeTowers;
     game._boostedWave = snap.boostedWave;
     game._revived = snap.revived;
+    game._lastSupplyWave = snap.lastSupplyWave ?? null;
+    game._repairs = snap.repairs ?? 0;
+    game._damageTaken = snap.damageTaken ?? game.baseMaxHp - snap.baseHp;
     for (const t of snap.towers) {
       const tc = game.towerConfigs.get(t.type);
       const slot = game.slotsById.get(t.slotId);
@@ -572,6 +643,7 @@ export class Game {
     this.updateTowers(dt);
     this.updateProjectiles(dt);
     this.removeResolved();
+    this.startBreak();
 
     if (
       this._phase === 'running' &&
@@ -584,7 +656,21 @@ export class Game {
     }
   }
 
-  private launchNextWave(): void {
+  /** Pause prévue après cette vague : la suivante attend que le quartier soit dégagé. */
+  private hasBreakAfter(wave: number): boolean {
+    const every = this.config.waves.breakEvery;
+    return every > 0 && wave % every === 0;
+  }
+
+  /** Vague de fin de série terminée : pause avant la suivante. */
+  private startBreak(): void {
+    if (this._phase !== 'running' || this._countdown !== null || !this.isCalm) return;
+    if (this._wavesLaunched === 0 || this._wavesLaunched >= this.totalWaves) return;
+    this._countdown = this.config.waves.breakSeconds;
+    this.events.push({ type: 'breakStarted', wave: this._wavesLaunched, seconds: this._countdown });
+  }
+
+  private launchNextWave(called = false): void {
     if (this._wavesLaunched >= this.totalWaves) {
       this._countdown = null;
       return;
@@ -601,7 +687,7 @@ export class Game {
       pending: plan.enemies.length,
     });
     this._countdown = null;
-    this.events.push({ type: 'waveStarted', wave: number, boss: plan.enemies.includes(this.config.waves.boss) });
+    this.events.push({ type: 'waveStarted', wave: number, boss: plan.enemies.includes(this.config.waves.boss), called });
   }
 
   private updateSpawns(dt: number): void {
@@ -624,7 +710,8 @@ export class Game {
         wave.nextIndex >= wave.queue.length &&
         wave.number === this._wavesLaunched &&
         this._wavesLaunched < this.totalWaves &&
-        this._countdown === null
+        this._countdown === null &&
+        !this.hasBreakAfter(wave.number)
       ) {
         this._countdown = this.config.waves.interWaveSeconds;
       }
@@ -708,6 +795,7 @@ export class Game {
 
   private enemyReachedBase(enemy: Enemy): void {
     enemy.alive = false;
+    this._damageTaken += enemy.config.baseDamage;
     this._baseHp = Math.max(0, this._baseHp - enemy.config.baseDamage);
     this.events.push({ type: 'baseHit', damage: enemy.config.baseDamage, baseHp: this._baseHp });
     if (this._baseHp <= 0) {

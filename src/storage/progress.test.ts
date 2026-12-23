@@ -21,7 +21,7 @@ describe('progression enregistrée', () => {
     expect(p.gems).toBe(42);
     expect(p.upgrades).toEqual({ degats: 2 });
     expect(Object.keys(p.records)).toEqual(['villagexpo']);
-    expect(p.settings).toEqual({ speedIndex: 1, mapId: 'fixed-demo' });
+    expect(p.settings).toEqual({ speedIndex: 1, mapId: 'fixed-demo', sound: true, vibration: true, tutorialDone: true });
     expect(p.ads.gamesToday).toBe(2);
   });
 
@@ -43,7 +43,7 @@ describe('progression enregistrée', () => {
     p.records.villagexpo = { bestWave: 20, bestScore: 30000, plays: 5, lastPlayed: '2026-10-25' };
     const code = exportProgress(p);
     expect(code.startsWith('SD1.')).toBe(true);
-    const here = { ...defaultProgress(), settings: { speedIndex: 2, mapId: 'fixed-demo' } };
+    const here = { ...defaultProgress(), settings: { ...defaultProgress().settings, speedIndex: 2, mapId: 'fixed-demo' } };
     const imported = importProgress(code, here)!;
     expect(imported.gems).toBe(77);
     expect(imported.upgrades).toEqual({ degats: 3 });
@@ -75,5 +75,35 @@ describe('rythme des interstitiels', () => {
 
   it('date locale au format AAAA-MM-JJ', () => {
     expect(dayOf(now)).toBe('2026-10-25');
+  });
+});
+
+describe('compteurs et succès', () => {
+  it('retrouve les compteurs d’un joueur d’avant la version 1.0 d’après ses records', () => {
+    const p = migrateProgress({
+      version: 1,
+      records: {
+        a: { bestWave: 14, bestScore: 1, plays: 3, lastPlayed: '' },
+        b: { bestWave: 6, bestScore: 1, plays: 2, lastPlayed: '' },
+      },
+    });
+    expect(p.stats).toMatchObject({ games: 5, places: 2, bestWave: 13, kills: 0 });
+    expect(p.settings.tutorialDone).toBe(true);
+    expect(migrateProgress(null).settings.tutorialDone).toBe(false);
+  });
+
+  it('les succès suivent le code de progression', () => {
+    const p = defaultProgress();
+    p.stats.kills = 321;
+    p.achievements = ['virus-50'];
+    const imported = importProgress(exportProgress(p), defaultProgress())!;
+    expect(imported.stats.kills).toBe(321);
+    expect(imported.achievements).toEqual(['virus-50']);
+  });
+
+  it('répare des compteurs abîmés', () => {
+    const p = migrateProgress({ version: 1, stats: { kills: 'x', towers: -4, games: 2.9 }, achievements: ['a', 'a', 3] });
+    expect(p.stats).toMatchObject({ kills: 0, towers: 0, games: 2 });
+    expect(p.achievements).toEqual(['a']);
   });
 });
