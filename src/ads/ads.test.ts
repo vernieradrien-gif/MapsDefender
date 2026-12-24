@@ -4,7 +4,6 @@ import { dailyGemsLeft, dayOf } from './policy';
 
 describe('identifiants publicitaires', () => {
   const real = {
-    VITE_ADMOB_BANNER: 'ca-app-pub-1234567890123456/1111111111',
     VITE_ADMOB_INTERSTITIAL: 'ca-app-pub-1234567890123456/2222222222',
     VITE_ADMOB_REWARDED: 'ca-app-pub-1234567890123456/3333333333',
   };
@@ -12,13 +11,12 @@ describe('identifiants publicitaires', () => {
   it('identifiants de test par défaut, ou si un seul manque ou est mal écrit', () => {
     expect(adUnitIds({})).toBe(ADMOB_TEST_IDS);
     expect(adUnitIds({ ...real, VITE_ADMOB_REWARDED: undefined })).toBe(ADMOB_TEST_IDS);
-    expect(adUnitIds({ ...real, VITE_ADMOB_BANNER: 'ca-app-pub-1234567890123456~1111111111' })).toBe(ADMOB_TEST_IDS);
-    expect(adUnitIds({ ...real, VITE_ADMOB_BANNER: ADMOB_TEST_IDS.banner }).testing).toBe(true);
+    expect(adUnitIds({ ...real, VITE_ADMOB_INTERSTITIAL: 'ca-app-pub-1234567890123456~1111111111' })).toBe(ADMOB_TEST_IDS);
+    expect(adUnitIds({ ...real, VITE_ADMOB_INTERSTITIAL: ADMOB_TEST_IDS.interstitial }).testing).toBe(true);
   });
 
-  it('vrais identifiants quand les trois sont fournis à la construction', () => {
+  it('vrais identifiants quand les deux sont fournis à la construction', () => {
     expect(adUnitIds(real)).toEqual({
-      banner: real.VITE_ADMOB_BANNER,
       interstitial: real.VITE_ADMOB_INTERSTITIAL,
       rewarded: real.VITE_ADMOB_REWARDED,
       testing: false,
@@ -31,7 +29,7 @@ describe('identifiants publicitaires', () => {
     expect(releaseIdProblems({})).toHaveLength(2);
     expect(releaseIdProblems({ ...real, ADMOB_APP_ID: 'ca-app-pub-3940256099942544~3347511713' })).toHaveLength(1);
     expect(releaseIdProblems({ ...real, ADMOB_APP_ID: 'ca-app-pub-9999999999999999~9999999999' })).toHaveLength(1);
-    expect(releaseIdProblems({ ...real, VITE_ADMOB_REWARDED: real.VITE_ADMOB_BANNER, ADMOB_APP_ID: app })).toHaveLength(1);
+    expect(releaseIdProblems({ ...real, VITE_ADMOB_REWARDED: real.VITE_ADMOB_INTERSTITIAL, ADMOB_APP_ID: app })).toHaveLength(1);
   });
 });
 

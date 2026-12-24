@@ -181,8 +181,8 @@ Portrait, zones tactiles d'au moins 48 dp.
   - fin de partie : gemmes ×2 ;
   - défaite : « Continuer » une fois par partie (base remise à 10 PV) ;
   - avant une vague : boost argent ×2 pendant une vague.
-- **Interstitiel** entre deux parties, au retour à l'accueil, au plus toutes les 3 minutes, jamais à la première partie du jour.
-- **Bannière** facultative sur l'accueil.
+- **Interstitiel** entre deux parties, toutes les 5 parties terminées, au plus toutes les 3 minutes, jamais à la première partie du jour.
+- **Pas de bannière** (retirée à la demande du joueur, trop intrusive).
 - **Jamais de pub pendant une vague.**
 - **Consentement RGPD (UMP)**, politique de confidentialité sur GitHub Pages mentionnant AdMob, Nominatim/Overpass (l'adresse saisie leur est envoyée) et l'usage éventuel du GPS (demandé uniquement à l'appui sur Ma position).
 

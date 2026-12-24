@@ -1,45 +1,66 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls: string[] = [];
-const record = (name: string, result?: unknown) => async () => {
-  calls.push(name);
-  return result;
-};
+const listeners = new Map<string, () => void>();
+let load: () => Promise<unknown> = async () => {};
 
 vi.mock('@capacitor-community/admob', () => ({
   AdMob: {
-    initialize: record('initialize'),
-    requestConsentInfo: record('requestConsentInfo', { canRequestAds: true, isConsentFormAvailable: false }),
-    showBanner: record('showBanner'),
-    removeBanner: record('removeBanner'),
+    initialize: async () => {},
+    requestConsentInfo: async () => ({ canRequestAds: true, isConsentFormAvailable: false }),
+    addListener: async (event: string, listener: () => void) => {
+      listeners.set(event, listener);
+      return { remove: async () => void listeners.delete(event) };
+    },
+    prepareInterstitial: () => {
+      calls.push('prepareInterstitial');
+      return load();
+    },
+    showInterstitial: async () => {
+      calls.push('showInterstitial');
+      listeners.get('dismissed')?.();
+    },
   },
   MaxAdContentRating: { ParentalGuidance: 'pg' },
   AdmobConsentStatus: { REQUIRED: 'REQUIRED' },
-  BannerAdPosition: { BOTTOM_CENTER: 'bottom' },
-  BannerAdSize: { ADAPTIVE_BANNER: 'adaptive' },
+  InterstitialAdPluginEvents: { Dismissed: 'dismissed', FailedToShow: 'failed' },
 }));
 
 const { createAdMobService } = await import('./admob');
 
-describe('bannière AdMob', () => {
+describe('interstitiel AdMob', () => {
   beforeEach(() => {
     calls.length = 0;
+    vi.useRealTimers();
   });
 
-  it("retire la bannière laissée par la page précédente avant d'en afficher une", async () => {
-    createAdMobService().showBanner();
-    await vi.waitFor(() => expect(calls).toContain('showBanner'));
-    expect(calls.indexOf('removeBanner')).toBeGreaterThan(calls.indexOf('initialize'));
-    expect(calls.indexOf('removeBanner')).toBeLessThan(calls.indexOf('showBanner'));
+  it('vrai quand la publicité a été affichée puis fermée', async () => {
+    load = async () => {};
+    expect(await createAdMobService().showInterstitial()).toBe(true);
+    expect(calls).toEqual(['prepareInterstitial', 'showInterstitial']);
+    expect(listeners.size).toBe(0);
   });
 
-  it("n'affiche rien si le joueur a quitté l'accueil pendant le chargement", async () => {
+  it("faux, sans rien afficher, si aucune publicité n'est disponible", async () => {
+    load = async () => Promise.reject(new Error('aucune annonce'));
+    expect(await createAdMobService().showInterstitial()).toBe(false);
+    expect(calls).toEqual(['prepareInterstitial']);
+  });
+
+  it('chargé d’avance : un seul chargement', async () => {
+    load = async () => {};
     const ads = createAdMobService();
-    ads.showBanner();
-    ads.hideBanner();
-    await vi.waitFor(() => expect(calls).toContain('requestConsentInfo'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(calls).toContain('removeBanner');
-    expect(calls).not.toContain('showBanner');
+    ads.prepareInterstitial();
+    expect(await ads.showInterstitial()).toBe(true);
+    expect(calls).toEqual(['prepareInterstitial', 'showInterstitial']);
+  });
+
+  it('ne bloque pas le joueur si la publicité tarde', async () => {
+    vi.useFakeTimers();
+    load = () => new Promise(() => {});
+    const shown = createAdMobService().showInterstitial();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await shown).toBe(false);
+    expect(calls).toEqual(['prepareInterstitial']);
   });
 });

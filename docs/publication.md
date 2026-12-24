@@ -27,10 +27,10 @@ visible dans l'adresse de la fiche. S'il ne te convient pas, il faut le changer 
 ## 2. AdMob
 
 1. Sur https://admob.google.com, ajoute une application Android « StreetDefense ».
-2. Crée trois blocs d'annonces : une **bannière**, un **interstitiel**, un **avec récompense**.
+2. Crée deux blocs d'annonces : un **interstitiel**, un **avec récompense**.
 3. Dans *Confidentialité et messages*, crée le message **RGPD** pour l'Europe. Sans lui, le formulaire de
    consentement ne s'affiche pas et les annonces sont limitées ou absentes en Europe.
-4. Copie `.env.release.example` sous le nom `.env.release` et remplis les quatre identifiants.
+4. Copie `.env.release.example` sous le nom `.env.release` et remplis les trois identifiants.
    Ce fichier est ignoré par git : les vrais identifiants ne vont jamais dans le dépôt.
 5. **Ne touche jamais tes propres annonces** : AdMob peut fermer le compte. Pour tes essais, utilise la
    version à annonces de test (étape 3) ou déclare ton téléphone comme appareil de test dans AdMob.

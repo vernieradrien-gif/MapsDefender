@@ -5,8 +5,10 @@ import type { AdService, RewardedResult } from './index';
 // viennent de ids.ts : ceux de TEST de Google, sauf construction de publication.
 
 const ids = adUnitIds(import.meta.env);
-/** Une vidéo préparée d'avance expire au bout d'une heure chez AdMob : on la recharge avant. */
-const REWARDED_MAX_AGE_MS = 50 * 60 * 1000;
+/** Une publicité préparée d'avance expire au bout d'une heure chez AdMob : on la recharge avant. */
+const AD_MAX_AGE_MS = 50 * 60 * 1000;
+/** Attente maximale d'un interstitiel, écran de fin déjà fermé. */
+const INTERSTITIAL_WAIT_MS = 5000;
 
 type AdMobModule = typeof import('@capacitor-community/admob');
 type Listener = Promise<{ remove(): Promise<void> }>;
@@ -33,14 +35,38 @@ async function untilClosed(
   }
 }
 
+/** Rejette si la promesse n'est pas tenue à temps. */
+function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('délai dépassé')), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** Publicité chargée d'avance : un seul chargement à la fois, refait après un échec, un affichage ou l'expiration. */
+function preloaded(request: (mod: AdMobModule) => Promise<unknown>) {
+  let ready: { at: number; done: Promise<unknown> } | null = null;
+  return {
+    load: (mod: AdMobModule): Promise<unknown> => {
+      if (ready && Date.now() - ready.at < AD_MAX_AGE_MS) return ready.done;
+      const current = { at: Date.now(), done: request(mod) };
+      ready = current;
+      current.done.catch(() => {
+        if (ready === current) ready = null;
+      });
+      return current.done;
+    },
+    used: () => {
+      ready = null;
+    },
+  };
+}
+
 export function createAdMobService(): AdService {
   let ready: Promise<AdMobModule> | null = null;
   let consent: Promise<void> | null = null;
   /** Selon le consentement : sans lui, aucune publicité n'est demandée. */
   let canRequestAds = false;
-  let rewardedReady: { at: number; done: Promise<unknown> } | null = null;
-  let bannerWanted = false;
-  let bannerShown = false;
 
   // Initialisation une seule fois (un échec sera retenté).
   const initialize = () =>
@@ -50,9 +76,6 @@ export function createAdMobService(): AdService {
         initializeForTesting: ids.testing,
         maxAdContentRating: mod.MaxAdContentRating.ParentalGuidance,
       });
-      // Après un rechargement de la page, la bannière native de l'ancienne page est
-      // toujours là, et cacherait les boutons du jeu : on repart sans bannière.
-      await mod.AdMob.removeBanner().catch(() => {});
       return mod;
     })().catch((error: unknown) => {
       ready = null;
@@ -84,34 +107,16 @@ export function createAdMobService(): AdService {
     return mod;
   };
 
-  // Vidéo récompensée chargée d'avance, pour qu'elle s'ouvre dès l'appui.
-  const prepareRewarded = (mod: AdMobModule): Promise<unknown> => {
-    if (rewardedReady && Date.now() - rewardedReady.at < REWARDED_MAX_AGE_MS) return rewardedReady.done;
-    const done = mod.AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: ids.testing });
-    const ready = { at: Date.now(), done };
-    rewardedReady = ready;
-    done.catch(() => {
-      if (rewardedReady === ready) rewardedReady = null;
-    });
-    return done;
-  };
-
-  // Hauteur de la bannière, pour que l'accueil lui laisse la place.
-  const setBannerHeight = (px: number) => document.documentElement.style.setProperty('--ad-height', `${px}px`);
-
-  const removeBanner = async (mod: AdMobModule) => {
-    await mod.AdMob.removeBanner();
-    bannerShown = false;
-    setBannerHeight(0);
-  };
+  // Publicités chargées d'avance, pour qu'elles s'ouvrent dès l'appui.
+  const rewardedAd = preloaded((mod) => mod.AdMob.prepareRewardVideoAd({ adId: ids.rewarded, isTesting: ids.testing }));
+  const interstitialAd = preloaded((mod) => mod.AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: ids.testing }));
 
   return {
     native: true,
     prepare: async () => {
       try {
         const mod = await load();
-        void prepareRewarded(mod).catch(() => {});
-        void mod.AdMob.addListener(mod.BannerAdPluginEvents.SizeChanged, (size) => setBannerHeight(bannerWanted ? size.height : 0));
+        void rewardedAd.load(mod).catch(() => {});
       } catch (error) {
         console.warn('AdMob indisponible', error);
       }
@@ -135,56 +140,41 @@ export function createAdMobService(): AdService {
             AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => done('unavailable')),
           ],
           async () => {
-            await prepareRewarded(mod);
-            rewardedReady = null;
+            await rewardedAd.load(mod);
+            rewardedAd.used();
             void AdMob.showRewardVideoAd().catch(() => {});
           },
         );
-        void prepareRewarded(mod).catch(() => {});
+        void rewardedAd.load(mod).catch(() => {});
         return result;
       } catch {
         return 'unavailable';
       }
     },
+    prepareInterstitial: () => {
+      void load().then(interstitialAd.load).catch(() => {});
+    },
     showInterstitial: async () => {
       try {
-        const { AdMob, InterstitialAdPluginEvents } = await load();
-        await untilClosed(
+        const mod = await load();
+        const { AdMob, InterstitialAdPluginEvents } = mod;
+        // Réseau lent : le joueur passe à la suite ; la publicité servira la prochaine fois.
+        await within(INTERSTITIAL_WAIT_MS, interstitialAd.load(mod));
+        interstitialAd.used();
+        const result = await untilClosed(
           [],
           (done) => [
             AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => done('dismissed')),
             AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, () => done('unavailable')),
           ],
           async () => {
-            await AdMob.prepareInterstitial({ adId: ids.interstitial, isTesting: ids.testing });
             void AdMob.showInterstitial().catch(() => {});
           },
         );
+        return result !== 'unavailable';
       } catch {
-        // Pas de publicité : on continue sans.
+        return false;
       }
-    },
-    // La dernière demande (afficher ou retirer) l'emporte, même si le chargement est lent.
-    showBanner: () => {
-      bannerWanted = true;
-      void load()
-        .then(async (mod) => {
-          if (!bannerWanted || bannerShown) return;
-          await mod.AdMob.showBanner({
-            adId: ids.banner,
-            isTesting: ids.testing,
-            position: mod.BannerAdPosition.BOTTOM_CENTER,
-            adSize: mod.BannerAdSize.ADAPTIVE_BANNER,
-          });
-          bannerShown = true;
-          if (!bannerWanted) await removeBanner(mod);
-        })
-        .catch(() => {});
-    },
-    hideBanner: () => {
-      bannerWanted = false;
-      if (!bannerShown || !ready) return;
-      void ready.then(removeBanner).catch(() => {});
     },
     showPrivacyOptions: async () => {
       try {

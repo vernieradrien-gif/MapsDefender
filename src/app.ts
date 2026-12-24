@@ -409,7 +409,7 @@ export class App {
       onImaginary: () => void (this.placeCareer ? this.imaginaryCareer() : this.imaginary()),
     });
     this.endScreen = new EndScreen(root, {
-      onNext: (action) => this.afterEnd(action),
+      onNext: (action) => void this.afterEnd(action),
       onHome: () => void this.leaveEndScreen(),
       onRevive: () => void this.revive(),
       onDouble: () => void this.doubleGems(),
@@ -450,10 +450,8 @@ export class App {
     this.showHome();
     if (!this.progress.settings.storySeen) this.openMenu(this.story);
     this.placesReady = this.initPlaces().catch((error: unknown) => console.warn('Cartes enregistrées illisibles', error));
-    // Consentement RGPD au premier lancement (Android), puis bannière de l'accueil.
-    void this.ads.prepare().then(() => {
-      if (this.state === 'home') this.ads.showBanner();
-    });
+    // Consentement RGPD au premier lancement (Android).
+    void this.ads.prepare();
     requestAnimationFrame(this.frame);
   }
 
@@ -812,7 +810,6 @@ export class App {
     this.closedDifficulty = null;
     this.refreshHome();
     this.home.show();
-    this.ads.showBanner();
   }
 
   private refreshHome(): void {
@@ -1199,7 +1196,6 @@ export class App {
     this.selectedTowerId = null;
     this.hintSlotId = null;
     this.state = 'pickBase';
-    this.ads.hideBanner();
     this.root.classList.add('picking');
     this.root.classList.remove('at-home');
     this.showPickMap(this.map);
@@ -1636,12 +1632,13 @@ export class App {
     this.toast.hide();
     this.selectedTowerId = null;
     this.hideOverlays();
-    this.ads.hideBanner();
     this.state = 'playing';
     this.root.classList.remove('at-home');
     this.newRecord = false;
     this.gameAchievements = [];
     this.adsWatched = 0;
+    // La publicité prévue après cette partie a le temps de se charger pendant qu'on joue.
+    if (this.progress.ads.gamesSinceAd + 1 >= this.config.ads.interstitialEveryGames) this.ads.prepareInterstitial();
     void this.keepAwake(true);
     this.tutorial = !this.progress.settings.tutorialDone && game.wavesLaunched === 0;
     if (!this.tutorial) this.showZoomHint();
@@ -1742,6 +1739,8 @@ export class App {
     this.recorded = true;
     void this.keepAwake(false);
     this.persist();
+    // Rechargée si elle a échoué ou expiré pendant la partie.
+    if (this.interstitialDue) this.ads.prepareInterstitial();
     this.endTimer = setTimeout(() => {
       this.endTimer = null;
       this.toast.hide();
@@ -1798,8 +1797,10 @@ export class App {
     return { title: t('end.victory'), subtitle: t('end.victoryText', { total: game.totalWaves }) + opened, next: ['endless', 'replay'] };
   }
 
-  private afterEnd(action: EndNext): void {
+  private async afterEnd(action: EndNext): Promise<void> {
+    // « Continuer sans fin » prolonge la même partie : pas de publicité.
     if (action === 'endless') return this.continueEndless();
+    await this.adBetweenGames();
     if (action === 'nextStage') return this.growCareer();
     if (action === 'career') return this.openCareers();
     this.startNewGame();
@@ -1977,19 +1978,28 @@ export class App {
     }
   }
 
-  /** Retour à l'accueil après une partie : interstitiel si le rythme le permet. */
   private async leaveEndScreen(): Promise<void> {
-    const now = Date.now();
-    // Pas d'interstitiel après une partie où le joueur a déjà regardé une pub.
-    if (this.adsWatched === 0 && canShowInterstitial(this.progress.ads, now, this.config.ads.interstitialMinSeconds)) {
-      this.endScreen.hide();
-      this.state = 'ad';
-      this.feedback.suspend();
-      await this.ads.showInterstitial();
-      this.progress.ads.lastInterstitialAt = now;
-      this.persist();
-    }
+    await this.adBetweenGames();
     this.showHome();
+  }
+
+  private get interstitialDue(): boolean {
+    const { ads } = this.config;
+    // Pas après une partie où le joueur a déjà regardé une pub : ce sera pour la suivante.
+    return this.adsWatched === 0 && canShowInterstitial(this.progress.ads, Date.now(), ads.interstitialEveryGames, ads.interstitialMinSeconds);
+  }
+
+  /** Publicité plein écran entre deux parties, si le rythme le permet. */
+  private async adBetweenGames(): Promise<void> {
+    if (!this.interstitialDue) return;
+    this.endScreen.hide();
+    this.state = 'ad';
+    this.feedback.suspend();
+    // Sans publicité disponible, le compte reste atteint : nouvel essai à la fin de la partie suivante.
+    if (!(await this.ads.showInterstitial())) return;
+    this.progress.ads.lastInterstitialAt = Date.now();
+    this.progress.ads.gamesSinceAd = 0;
+    this.persist();
   }
 
   // --- Commandes du joueur ---------------------------------------------------

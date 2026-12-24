@@ -52,11 +52,11 @@ export function createFakeAdService(seconds: number): AdService {
     native: false,
     prepare: async () => {},
     showRewarded: async (): Promise<RewardedResult> => ((await showFakeAd(seconds, true)) ? 'rewarded' : 'dismissed'),
+    prepareInterstitial: () => {},
     showInterstitial: async () => {
       await showFakeAd(seconds, false);
+      return true;
     },
-    showBanner: () => {},
-    hideBanner: () => {},
     showPrivacyOptions: async () => false,
   };
 }

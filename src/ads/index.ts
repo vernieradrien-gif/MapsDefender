@@ -16,11 +16,10 @@ export interface AdService {
   prepare(): Promise<void>;
   /** Pub récompensée ; résout 'rewarded' si le joueur l'a regardée jusqu'au bout. */
   showRewarded(placement: RewardedPlacement): Promise<RewardedResult>;
-  /** Interstitiel entre deux parties. */
-  showInterstitial(): Promise<void>;
-  /** Bannière facultative de l'accueil (Android seulement). */
-  showBanner(): void;
-  hideBanner(): void;
+  /** Charge d'avance l'interstitiel. */
+  prepareInterstitial(): void;
+  /** Interstitiel entre deux parties ; faux si aucune publicité n'a pu s'afficher. */
+  showInterstitial(): Promise<boolean>;
   /** Formulaire de choix publicitaires (RGPD), si disponible. */
   showPrivacyOptions(): Promise<boolean>;
   readonly native: boolean;
