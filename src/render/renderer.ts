@@ -245,6 +245,16 @@ export class Renderer {
     return { x: this.camera.sx(slot.x), y: this.camera.sy(slot.y) - (this.slotLift.get(slot.id) ?? 0) };
   }
 
+  /** Un dispositif posé ici serait-il caché par la jauge de la base ? */
+  behindGauge(slot: TowerSlot): boolean {
+    const b = this.baseTop;
+    const u = this.unit;
+    const gaugeY = this.camera.sy(b.at.y) - liftPx(this.camera, b.height) - 16 * u;
+    const { x, y } = this.slotScreen(slot);
+    // Jauge : 80 × 20 px ; dispositif : 28 px de large, 30 au-dessus de son support, 8 en dessous (à u = 1).
+    return Math.abs(x - this.camera.sx(b.at.x)) < 54 * u && y - 30 * u < gaugeY + 10 * u && y + 8 * u > gaugeY - 10 * u;
+  }
+
   /** Rayon de toucher d'un emplacement, en pixels CSS. */
   get slotTouchRadius(): number {
     return 24 * this.unit;
