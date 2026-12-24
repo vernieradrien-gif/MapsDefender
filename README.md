@@ -121,6 +121,12 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 
 Choix faits sans validation explicite, à revoir si besoin.
 
+### Essai sur une vraie tablette (décembre 2026)
+
+- **Fluidité** : POCO Pad (Android 16), partie avec 5 000 crédits de test, vitesse ×3, jusqu'à la défaite à la vague 29. Avec 114 dispositifs et jusqu'à 30 robots : 54 à 61 images/s, pire image 32 ms, aucune erreur. Les 11 à 29 images/s relevées plus tôt venaient donc de l'émulateur.
+- **Bannière collée** : après un rechargement de la page (bouton « Recharger » de l'écran d'erreur), la bannière de l'accueil restait affichée et cachait « Commencer ici ». Elle est maintenant retirée au démarrage d'AdMob.
+- **Tablette couchée** : Android affiche le jeu en portrait au centre de l'écran. On garde ce comportement (jeu prévu en portrait).
+
 ### Essai complet sur émulateur et icône (décembre 2026)
 
 - **Icône** : un robot d'Argos à l'œil rouge derrière le bouclier cyan du quartier. Deux formes seulement, pour rester lisible à 48 px. Tout est dessiné par `scripts/store-assets.ts`.
