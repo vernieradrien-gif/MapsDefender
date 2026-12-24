@@ -741,7 +741,7 @@ export class App {
     this.coach.show(step);
     this.root.classList.toggle('tutoring', step !== null);
     this.hud.setWaveHint(step === 'launchWave');
-    this.hintSlotId = step === 'pickRoof' ? (this.slotNearBase(HINT_MIN_DISTANCE)?.id ?? null) : null;
+    this.hintSlotId = step === 'pickRoof' ? (this.slotNearBase(HINT_MIN_DISTANCE, true)?.id ?? null) : null;
   }
 
   private endTutorial(): void {
@@ -763,11 +763,11 @@ export class App {
   }
 
   /** Emplacement libre le plus proche de la base : tous les robots y passent. */
-  private slotNearBase(minDistance = 0): TowerSlot | undefined {
+  private slotNearBase(minDistance = 0, visible = false): TowerSlot | undefined {
     const base = this.game.map.base;
     const distance = (s: TowerSlot) => Math.hypot(s.x - base.x, s.y - base.y);
     return this.game.map.slots
-      .filter((slot) => !this.game.towerAt(slot.id) && distance(slot) >= minDistance)
+      .filter((slot) => !this.game.towerAt(slot.id) && distance(slot) >= minDistance && !(visible && this.renderer.behindGauge(slot)))
       .reduce<TowerSlot | undefined>((best, s) => (best && distance(best) <= distance(s) ? best : s), undefined);
   }
 

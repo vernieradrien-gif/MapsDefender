@@ -81,7 +81,7 @@ Au premier envoi, accepte la **signature d'application par Google Play** (choix 
 | Nom, descriptions | [`store/fiche.md`](../store/fiche.md) |
 | Icône 512 × 512 | `store/icone-512.png` |
 | Image de présentation 1024 × 500 | `store/banniere-1024x500.png` |
-| Captures téléphone (8, numérotées ; ignorer 1-mega-virus, 6-succes et 7-ameliorations, anciennes) | `store/captures/` |
+| Captures téléphone (8) | `store/captures/` |
 | Catégorie | Jeu → Stratégie |
 | Règles de confidentialité | https://vernieradrien-gif.github.io/MapsDefender/confidentialite.html |
 
