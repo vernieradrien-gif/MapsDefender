@@ -36,11 +36,11 @@ Unités : distances en **mètres** (unités de carte), durées en **secondes**, 
 | `perWaveCleared` | Points par vague terminée, multipliés par le numéro de la vague. |
 | `perBaseHpOnVictory` | Points par PV de base restant en cas de victoire. |
 
-Chaque virus neutralisé rapporte aussi `score × numéro de vague` (voir `enemies`).
+Chaque robot neutralisé rapporte aussi `score × numéro de vague` (voir `enemies`).
 
 ## `mapScaling`
 
-Adaptation à la carte : facteur = longueur moyenne des itinéraires / `referenceRouteLength`, borné entre `minFactor` et `maxFactor`. Il multiplie le nombre de virus par vague et l'argent de départ.
+Adaptation à la carte : facteur = longueur moyenne des itinéraires / `referenceRouteLength`, borné entre `minFactor` et `maxFactor`. Il multiplie le nombre de robots par vague et l'argent de départ.
 
 | Champ | Rôle |
 |---|---|
@@ -55,44 +55,69 @@ Adaptation à la carte : facteur = longueur moyenne des itinéraires / `referenc
 | `prepSeconds` | Préparation avant la vague 1 (10 s). |
 | `firstGamePrepSeconds` | Préparation avant la vague 1 pendant le tutoriel de la première partie (60 s). |
 | `breakEvery`, `breakSeconds` | Pause toutes les `breakEvery` vagues (5) : la vague suivante attend que le quartier soit vide, puis `breakSeconds` (15 s). C'est le moment des bonus. |
-| `interWaveSeconds` | Compte à rebours avant la vague suivante, lancé quand le dernier virus d'une vague est apparu. Le bouton « Vague suivante » l'écourte. |
-| `hpGrowth` | PV d'un virus = PV de base × `hpGrowth`^(vague − 1) (1,135 ; 1,12 avant qu'il y ait un emplacement sur chaque bâtiment), boss compris. |
-| `countBase`, `countPerWave` | Nombre de virus = (`countBase + countPerWave × (vague − 1)`) × facteur de carte, arrondi. |
+| `interWaveSeconds` | Compte à rebours avant la vague suivante, lancé quand le dernier robot d'une vague est apparu. Le bouton « Vague suivante » l'écourte. |
+| `hpGrowth` | PV d'un robot = PV de base × `hpGrowth`^(vague − 1) (1,13), boss compris. |
+| `countBase`, `countPerWave` | Nombre de robots = (`countBase + countPerWave × (vague − 1)`) × facteur de carte, arrondi. |
 | `spawnIntervalStart`, `spawnIntervalPerWave`, `spawnIntervalMin` | Secondes entre deux apparitions : `start + perWave × (vague − 1)`, jamais sous `min`. |
-| `laneOffsetMax` | Décalage latéral aléatoire maximal des virus par rapport à l'axe de la rue (visuel). |
+| `laneOffsetMax` | Décalage latéral aléatoire maximal des robots par rapport à l'axe de la rue (visuel). |
 | `bossEvery` | Un boss ferme la marche toutes les `bossEvery` vagues (10). |
-| `boss` | Identifiant du boss (`megavirus`). |
-| `composition` | Virus ordinaires : `enemy` (identifiant), `fromWave` (première vague où il apparaît), `weight` (poids dans la répartition). |
+| `bosses` | Boss successifs (`colosse`, `reine`, `argos`), puis on recommence. |
+| `typesPerWave` | Types de robots différents au plus dans une vague (4), tirés selon la graine de la carte. |
+| `composition` | Robots ordinaires : `enemy` (identifiant), `fromWave` (première vague où il apparaît), `weight` (poids dans la répartition). |
 
-## `enemies` (les virus)
-
-| Champ | Rôle |
-|---|---|
-| `id` | Identifiant (`virus`, `variant`, `amas`, `blinde`, `megavirus`). Le nom affiché est dans `src/i18n/fr.json` (`enemy.<id>.name`). |
-| `hp` | PV à la vague 1 (20, 12, 60, 200, 800). |
-| `speed` | Vitesse (m/s). |
-| `reward` | Crédits gagnés quand il est neutralisé (5 à 40). |
-| `baseDamage` | PV retirés à la base s'il l'atteint. |
-| `score` | Points (× numéro de vague) quand il est neutralisé. |
-| `splitInto`, `splitCount` | (Méga-virus) Virus qui apparaissent à sa place quand il est neutralisé : 3 Amas. |
-
-## `towers` (les dispositifs sanitaires)
+## `enemies` (les robots)
 
 | Champ | Rôle |
 |---|---|
-| `id` | Identifiant (`pulverisateur`, `diffuseur`, `laser`, `purificateur`, `ioniseur`, `relais`). Nom et rôle affichés : `tower.<id>.name` et `tower.<id>.role` dans `src/i18n/fr.json`. |
-| `attack` | `projectile` (projectile à tête chercheuse), `beam` (rayon instantané : Laser UV) `field` (champ ralentisseur permanent : Purificateur), `chain` (décharge qui saute de virus en virus : Ioniseur) ou `support` (renforce ses voisins : Relais). |
-| `cost` | Prix en crédits (50, 100, 150, 75, 125, 110). |
-| `range` | Portée (m) avant bonus de hauteur et améliorations. |
-| `damage` | Dégâts par tir (sur la cible, ou sur toute la zone si `splashRadius` > 0). Inutile pour un champ. |
-| `fireInterval` | Secondes entre deux tirs. Inutile pour un champ. |
-| `projectileSpeed` | Vitesse du projectile (m/s), pour `projectile`. |
-| `splashRadius` | Rayon du nuage (m) ; 0 = une seule cible. |
-| `slow` | Ralentissement dans le champ (0,4 = 40 % plus lent). Plusieurs champs ne se cumulent pas : le plus fort s'applique. |
-| `chain` | (`chain`) `jumps` sauts après la première cible (3), à `range` m au plus (28), en gardant `falloff` des dégâts à chaque saut (0,75). |
-| `boost` | (`support`) Dégâts en plus pour les dispositifs à portée (0,25 = +25 %). Plusieurs relais ne se cumulent pas : le plus fort s'applique. |
-| `unlock` | Condition pour obtenir le dispositif : statistique `stat` et valeur `goal`. Absent = disponible dès le début. |
-| `perLevel` | Gain par niveau d'amélioration : `damage` et `range` en proportion de la valeur de base (0,6 = +60 % par niveau), `fireRate` (l'intervalle entre deux tirs est divisé par 1 + `fireRate` × niveau), `slow` en points ajoutés (0,05 = 5 points). |
+| `id` | Identifiant. Textes dans `src/i18n/fr.json` : `enemy.<id>.name`, `.tip` (conseil), `.lore` (histoire). Dessin : `enemies.<id>` dans `src/render/theme.ts`. **Ne pas le changer** : le bestiaire des joueurs y est rattaché. |
+| `hp`, `speed`, `reward`, `baseDamage`, `score` | PV à la vague 1, vitesse (m/s), crédits gagnés, PV retirés à la base, points (× numéro de vague). |
+| `boss` | Boss : effets de contrôle réduits (voir `effects.bossResist`). |
+| `flying` | Vole : hors d'atteinte des dispositifs `targets: "ground"`. |
+| `armor` | Part de chaque coup absorbée (0,35 = 35 %). |
+| `shield` | Bouclier, en part des PV ; il se recharge (voir `effects`). |
+| `heal` | Répare les robots à `range` m : `rate` × leurs PV par seconde. |
+| `stealth` | Visible seulement à cette part de la portée (0,5), sauf avec un Radar. |
+| `sprint` | Multiplicateur de vitesse sous la moitié des PV. |
+| `slowImmune` | Ne peut pas être ralenti. |
+| `spawn` | Fabrique un robot `enemy` toutes les `every` s, `max` au plus. |
+| `blink` | Bondit de `distance` m toutes les `every` s. |
+| `revive` | Redémarre une fois avec cette part de ses PV. |
+| `steal` | Crédits volés s'il atteint la base. |
+| `jam` | Ralentit de `rate` la cadence des dispositifs à `range` m. |
+| `haste` | Accélère de `factor` les robots à `range` m. |
+| `beamResist` | Part des rayons renvoyée. |
+| `splitInto`, `splitCount` | Robots libérés quand il est neutralisé. |
+
+## `effects`
+
+| Champ | Rôle |
+|---|---|
+| `shieldDelay`, `shieldRegen` | Secondes sans coup avant la recharge du bouclier (3), puis part rechargée par seconde (0,25). |
+| `stunImmunity` | Répit entre deux immobilisations (2,5 s). |
+| `bossResist` | Part des effets de contrôle et des soins ignorée par les boss (0,7). |
+| `reviveSeconds` | Temps au sol avant de redémarrer (1,2 s). |
+
+## `towers` (les dispositifs)
+
+| Champ | Rôle |
+|---|---|
+| `id` | Identifiant. Textes : `tower.<id>.name`, `.role`, `.short` dans `src/i18n/fr.json`. |
+| `attack` | `projectile` (tête chercheuse), `beam` (rayon instantané), `field` (champ permanent), `chain` (décharge qui saute), `pulse` (impulsion tout autour) ou `support` (aide ses voisins). |
+| `cost`, `range`, `damage`, `fireInterval` | Prix, portée (m) avant bonus, dégâts par tir, secondes entre deux tirs. |
+| `projectileSpeed`, `splashRadius` | Vitesse du projectile (m/s) ; rayon de l'explosion (m), 0 = une seule cible. |
+| `slow` | Ralentissement dans le champ ; les champs ne se cumulent pas, le plus fort s'applique. |
+| `targets` | `ground` ou `air` : seulement les robots au sol, ou en vol. Absent = tous. |
+| `priority` | `strong` : vise le robot le plus solide au lieu du plus avancé. |
+| `pierce` | Part du blindage ignorée (1 = toute). |
+| `stun`, `knockback` | Immobilise (s) ; fait reculer (m). |
+| `dot` | Dégâts dans le temps : `factor` × les dégâts du tir, en `seconds` s, malgré blindage et bouclier. |
+| `ramp` | Rayon qui monte jusqu'à × `max` en `seconds` s sur la même cible. |
+| `shieldBonus` | Multiplicateur des dégâts contre les boucliers. |
+| `chain` | `jumps` sauts à `range` m au plus, en gardant `falloff` des dégâts à chaque saut. |
+| `support`, `boost` | Aide donnée (`damage`, `range` ou `income`) et sa valeur. Même aide : la plus forte s'applique, sans cumul. |
+| `reveal` | Révèle les robots furtifs à portée. |
+| `unlock` | Condition pour l'obtenir : statistique `stat` et valeur `goal`. Absent = disponible dès le début. |
+| `perLevel` | Gain par niveau : `damage` et `range` en proportion, `fireRate` (intervalle divisé par 1 + `fireRate` × niveau), `slow` et `boost` en points. |
 
 ## `upgrades`
 
@@ -132,9 +157,10 @@ Construction d'une carte à partir d'OpenStreetMap (`npm run import-map`) ou d'u
 | Champ | Rôle |
 |---|---|
 | `zoneWidth`, `zoneHeight` | Zone de jeu (m) pour le rayon par défaut (`places.defaultRadius`), centrée sur le lieu (500 × 900, portrait ; le joueur zoome pour voir le détail). Elle suit le rayon choisi. |
-| `decorMargin` | Décor dessiné autour de la zone (m). Au moins `entryLead`, pour que l'arrivée des virus soit dessinée. |
-| `graphMargin` | Le réseau des rues est construit sur la zone plus cette marge (220 m) : les virus arrivent par les rues qui viennent de l'extérieur. Au moins `entryLead`. |
-| `entryLead` | Les virus apparaissent à cette distance avant le bord de la zone, sur la rue qui y entre (60 m). Une entrée est un bout du réseau élargi situé au moins à `entryLead` / 2 hors de la zone. |
+| `wideFrom`, `maxAspect` | Écran plus large que `wideFrom` (largeur / hauteur, 0,75) : la zone prend sa forme, à surface égale, jusqu'à `maxAspect` (2,4). En dessous, elle reste verticale. |
+| `decorMargin` | Décor dessiné autour de la zone (m). Au moins `entryLead`, pour que l'arrivée des robots soit dessinée. |
+| `graphMargin` | Le réseau des rues est construit sur la zone plus cette marge (220 m) : les robots arrivent par les rues qui viennent de l'extérieur. Au moins `entryLead`. |
+| `entryLead` | Les robots apparaissent à cette distance avant le bord de la zone, sur la rue qui y entre (60 m). Une entrée est un bout du réseau élargi situé au moins à `entryLead` / 2 hors de la zone. |
 | `entryMargin` | Les nœuds du réseau à moins de cette distance du bord de la zone, ou au-delà, ne sont jamais fusionnés ni supprimés par la simplification (m). |
 | `streetWidths` | Largeur de chaussée (m) par type de voie OSM. |
 | `graphTolerance` | Distance sous laquelle deux extrémités de rues sont raccordées (m). |
@@ -190,7 +216,7 @@ Effet selon l'`id` (les noms affichés sont dans `src/i18n/fr.json`, clés `upgr
 | `degats` | Dégâts de tous les dispositifs × (1 + `effect`) (0,05 = +5 %). |
 | `portee` | Portée × (1 + `effect`) (0,04 = +4 %). |
 | `credits` | `effect` crédits de plus au départ (après l'adaptation à la carte). |
-| `offert` | `effect` Pulvérisateur(s) que le joueur pose gratuitement (le prix revient à la normale ensuite). |
+| `offert` | `effect` Impulseur(s) que le joueur pose gratuitement (le prix revient à la normale ensuite). |
 
 | `solidite` | `effect` PV de plus pour la base (2). |
 
@@ -201,7 +227,7 @@ Difficultés d'une carte, de la plus facile à la plus dure ; chacune s'ouvre en
 | Champ | Rôle |
 |---|---|
 | `id` | Identifiant. **Ne jamais le changer** : les étoiles des joueurs y sont rattachées. |
-| `hp`, `speed` | Multiplicateurs des PV et de la vitesse des virus. |
+| `hp`, `speed` | Multiplicateurs des PV et de la vitesse des robots. |
 | `gems` | Multiplicateur des gemmes du score. |
 | `starGems` | Gemmes par nouvelle étoile. |
 
@@ -214,7 +240,8 @@ Mode Carrière : le même lieu, de plus en plus grand (`src/geo/career.ts`, `src
 | Champ | Rôle |
 |---|---|
 | `stages` | Étapes : `radius` (m), `waves` (vagues à tenir), `gems` (gemmes en plus à la réussite), `money` (crédits en plus au début de l'étape), `retryMoney` (renfort par échec). Le dernier rayon fixe la taille du téléchargement. |
-| `hpGrowth` | Remplace `waves.hpGrowth` (1,11) : les vagues se suivent sur toute la carrière. |
+| `hpGrowth` | Remplace `waves.hpGrowth` (1,09) : les vagues se suivent sur toute la carrière. |
+| `bosses` | Boss successifs de la carrière. |
 | `retryMax` | Échecs comptés au plus pour le renfort (5). |
 | `minRouteLength` | Longueur moyenne minimale des itinéraires d'une étape (150 m) ; sinon elle est sautée. |
 | `minStages` | Étapes jouables au minimum (3) ; sinon un quartier imaginaire est proposé. |
@@ -237,7 +264,7 @@ Effets des publicités récompensées et rythme des interstitiels. Jamais de pub
 
 ## `achievements`
 
-Les succès (28). L'ordre est celui de la liste à l'écran ; nom : `achievement.<id>.name`, description tirée de la statistique : `achievement.stat.<stat>`, dans `src/i18n/fr.json`.
+Les succès (39). L'ordre est celui de la liste à l'écran ; nom : `achievement.<id>.name`, description tirée de la statistique : `achievement.stat.<stat>`, dans `src/i18n/fr.json`.
 
 | Champ | Rôle |
 |---|---|

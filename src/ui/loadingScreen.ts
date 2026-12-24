@@ -18,8 +18,6 @@ export interface LoadingHandlers {
   onBack(): void;
   /** Quartier imaginaire à la place (serveurs indisponibles). */
   onImaginary(): void;
-  /** Choisir soi-même le bâtiment de la base, sur la carte. */
-  onPickBase(): void;
 }
 
 export interface LoadingResult {
@@ -29,8 +27,6 @@ export interface LoadingResult {
   notes: readonly string[];
   /** Carte tirée d'OpenStreetMap (mention de la licence). */
   osm: boolean;
-  /** Le joueur peut choisir la base (carte réelle). */
-  canPickBase: boolean;
   /** Libellé du bouton principal (par défaut « Jouer ici »). */
   playLabel?: string;
   /** Élément affiché sous l'aperçu (étapes d'une carrière). */
@@ -111,7 +107,6 @@ export class LoadingScreen extends Overlay {
       ...result.notes.map((note) => el('p', 'preview-note', escapeHtml(note))),
       button(result.playLabel ?? t('loading.play'), 'button-primary button-large', this.handlers.onPlay, icons.play),
     );
-    if (result.canPickBase) this.content.append(button(t('loading.pickBase'), 'button-secondary', this.handlers.onPickBase, icons.base));
     this.content.append(button(t('loading.back'), 'button-secondary', this.handlers.onBack));
     if (result.osm) this.content.append(el('p', 'attribution', escapeHtml(t('start.attribution'))));
     this.show();

@@ -12,10 +12,10 @@ describe('succès', () => {
     countEvents(
       stats,
       [
-        { type: 'enemyDefeated', enemyId: 1, enemyType: 'virus', x: 0, y: 0, reward: 1 },
-        { type: 'enemyDefeated', enemyId: 2, enemyType: config.waves.boss, x: 0, y: 0, reward: 1 },
-        { type: 'waveStarted', wave: 4, boss: false, called: true },
-        { type: 'waveStarted', wave: 5, boss: false, called: false },
+        { type: 'enemyDefeated', enemyId: 1, enemyType: 'rouleur', x: 0, y: 0, reward: 1 },
+        { type: 'enemyDefeated', enemyId: 2, enemyType: 'colosse', x: 0, y: 0, reward: 1 },
+        { type: 'waveStarted', wave: 4, boss: null, called: true },
+        { type: 'waveStarted', wave: 5, boss: null, called: false },
         { type: 'towerUpgraded', towerId: 1, level: 1, cost: 1 },
         { type: 'towerUpgraded', towerId: 1, level: config.upgrades.maxLevel, cost: 1 },
         { type: 'waveCleared', wave: 3, bonus: 1 },

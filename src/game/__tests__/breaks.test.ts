@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Game } from '../game';
 import { newGame, run, straightMap, testConfig } from './helpers';
 
-/** Base solide et virus fragiles : on ne teste que l'enchaînement. */
+/** Base solide et robots fragiles : on ne teste que l'enchaînement. */
 const config = testConfig((c) => {
   c.waves.breakEvery = 2;
   c.waves.breakSeconds = 20;

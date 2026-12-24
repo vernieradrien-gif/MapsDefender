@@ -36,10 +36,10 @@ export function stageRules(stage: number, config: GameConfig): CareerStageConfig
 export const retryHelp = (career: CareerProgress, config: GameConfig) =>
   stageRules(career.stage, config).retryMoney * Math.min(career.failures, config.career.retryMax);
 
-/** Configuration des parties de carrière : les PV des virus montent moins vite, mais plus longtemps. */
+/** Configuration des parties de carrière : les PV des robots montent moins vite, mais plus longtemps. */
 export const careerConfig = (config: GameConfig): GameConfig => ({
   ...config,
-  waves: { ...config.waves, hpGrowth: config.career.hpGrowth },
+  waves: { ...config.waves, hpGrowth: config.career.hpGrowth, bosses: config.career.bosses },
 });
 
 export interface StageOptions {

@@ -2,7 +2,7 @@ import type { GameConfig, MapScalingConfig } from '../config';
 import { distance } from './path';
 import type { MapPath } from './types';
 
-// Adaptation à la carte (§ 3 « Adaptation à la carte ») : nombre de virus par
+// Adaptation à la carte (§ 3 « Adaptation à la carte ») : nombre de robots par
 // vague et argent de départ proportionnels à la longueur moyenne des itinéraires.
 
 export function pathLength(path: MapPath): number {

@@ -20,23 +20,38 @@ export interface OsmPlace {
   center: LatLon;
   /** Rayon choisi (m) ; par défaut places.defaultRadius. La zone de jeu suit le rayon. */
   radius?: number;
+  /** Largeur / hauteur de la zone (forme de l'écran) ; absent : la forme de base, en portrait. */
+  aspect?: number;
   /** Texte d'où dérive la graine (adresse normalisée et rayon) ; par défaut les coordonnées. */
   seedKey?: string;
   /** Adresse précise (avec numéro) : la base est le bâtiment au point géocodé. */
   precise?: boolean;
 }
 
-/** Zone de jeu (m), centrée sur le lieu, à la taille du rayon. */
-export function playZone(config: GameConfig, radius = config.places.defaultRadius) {
+/**
+ * Forme de la zone de jeu pour cet écran : undefined en portrait (la forme de
+ * base convient), sinon largeur / hauteur arrondie au dixième, pour que la
+ * carte remplisse aussi les côtés d'une tablette ou d'un ordinateur.
+ */
+export function screenAspect(width: number, height: number, config: GameConfig): number | undefined {
+  const ratio = width / Math.max(1, height);
+  if (!(ratio > config.osm.wideFrom)) return undefined;
+  return Math.round(Math.min(config.osm.maxAspect, ratio) * 10) / 10;
+}
+
+/** Zone de jeu (m), centrée sur le lieu, à la taille du rayon et à la forme de l'écran. */
+export function playZone(config: GameConfig, radius = config.places.defaultRadius, aspect?: number) {
   const k = radius / config.places.defaultRadius;
-  const w = (config.osm.zoneWidth * k) / 2;
-  const h = (config.osm.zoneHeight * k) / 2;
+  const { zoneWidth, zoneHeight } = config.osm;
+  // Même surface quelle que soit la forme : même poids de données, même difficulté.
+  const h = ((aspect === undefined ? zoneHeight : Math.sqrt((zoneWidth * zoneHeight) / aspect)) * k) / 2;
+  const w = aspect === undefined ? (zoneWidth * k) / 2 : h * aspect;
   return { minX: -w, minY: -h, maxX: w, maxY: h };
 }
 
 function geoBox(place: OsmPlace, margin: number, config: GameConfig): GeoBox {
   const projection = localProjection(place.center);
-  const area = expand(playZone(config, place.radius), margin);
+  const area = expand(playZone(config, place.radius, place.aspect), margin);
   const nw = projection.toLatLon({ x: area.minX, y: area.minY });
   const se = projection.toLatLon({ x: area.maxX, y: area.maxY });
   return { south: se.lat, west: nw.lon, north: nw.lat, east: se.lon };
@@ -59,7 +74,7 @@ export function placeQuery(place: OsmPlace, config: GameConfig): string {
 export function placeSeed(place: OsmPlace, config: GameConfig): number {
   if (place.seedKey) return hashString(place.seedKey);
   const { lat, lon } = place.center;
-  const zone = playZone(config, place.radius);
+  const zone = playZone(config, place.radius, place.aspect);
   return hashString(`${lat.toFixed(5)},${lon.toFixed(5)},${zone.maxX * 2}x${zone.maxY * 2}`);
 }
 
@@ -67,7 +82,7 @@ export function placeSeed(place: OsmPlace, config: GameConfig): number {
 export function osmMapSource(place: OsmPlace, response: OverpassResponse, config: GameConfig): MapSource {
   const rules = config.osm;
   const features = extractFeatures(response, localProjection(place.center));
-  const zone = playZone(config, place.radius);
+  const zone = playZone(config, place.radius, place.aspect);
   const decor = expand(zone, rules.decorMargin);
 
   const widthOf = (highway: string) => rules.streetWidths[highway] ?? rules.streetWidths.residential ?? 8;

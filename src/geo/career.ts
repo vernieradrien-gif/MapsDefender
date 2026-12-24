@@ -15,7 +15,7 @@ import type { LatLon } from './projection';
 // permet de laisser les dispositifs du joueur où ils sont.
 
 /** Version du générateur de carrières (cartes gardées sur l'appareil). */
-export const CAREER_MAP_VERSION = 1;
+export const CAREER_MAP_VERSION = 2;
 
 export interface CareerStageMap {
   radius: number;
@@ -26,13 +26,15 @@ export interface CareerStageMap {
 export interface CareerMaps {
   version: number;
   id: string;
+  /** Forme de la zone (voir screenAspect) ; absent : portrait. */
+  aspect?: number;
   stages: CareerStageMap[];
 }
 
 /** De quoi construire une carrière : un lieu réel et ses données, ou une graine (quartier imaginaire). */
 export type CareerRequest =
   | { kind: 'place'; id: string; place: OsmPlace; responseText: string }
-  | { kind: 'imaginary'; id: string; name: string; seed: number };
+  | { kind: 'imaginary'; id: string; name: string; seed: number; aspect?: number };
 
 export type CareerResult = { ok: true; career: CareerMaps; skipped: string[] } | { ok: false; error: string };
 
@@ -53,13 +55,14 @@ export function parseCareerMapId(mapId: string): { careerId: string; stage: numb
 }
 
 /** Lieu à télécharger pour une carrière (au plus grand rayon). */
-export function careerPlace(target: PlaceTarget, config: GameConfig): OsmPlace {
+export function careerPlace(target: PlaceTarget, config: GameConfig, aspect?: number): OsmPlace {
   const radius = careerMaxRadius(config);
   return {
     id: careerIdOf(target.center, 0),
     name: target.name,
     center: target.center,
     radius,
+    ...(aspect === undefined ? {} : { aspect }),
     seedKey: `carriere|${placeSeedOf(target, 0)}`,
     precise: target.precise,
   };
@@ -71,9 +74,11 @@ export function stageSource(
   radius: number,
   config: GameConfig,
   centers: ReadonlyMap<number, Vec2>,
+  aspect?: number,
 ): MapSource {
-  const zone = playZone(config, radius);
-  const decor = expand(zone, config.osm.decorMargin);
+  const zone = playZone(config, radius, aspect);
+  // Le décor grandit avec la carte : à l'écran, il garde la même largeur autour de la zone de jeu.
+  const decor = expand(zone, config.osm.decorMargin * Math.max(1, radius / config.places.defaultRadius));
   const inDecor = (b: Building) => {
     const p = centers.get(b.id)!;
     return p.x >= decor.minX && p.x <= decor.maxX && p.y >= decor.minY && p.y <= decor.maxY;
@@ -81,6 +86,7 @@ export function stageSource(
   return {
     ...full,
     zone,
+    decor,
     streets: full.streets.flatMap((s) => clipPolylineToRect(s.points, decor).map((points) => ({ points, width: s.width }))),
     network: full.network ?? full.streets,
     buildings: full.buildings.filter(inDecor),
@@ -100,16 +106,19 @@ export function buildCareer(
   id: string,
   config: GameConfig,
   onStage: (done: number, total: number) => void = () => {},
+  aspect?: number,
+  /** Base choisie par le joueur (par défaut, celle que propose la première étape). */
+  chosenBase?: number,
 ): CareerResult {
   const centers = new Map(full.buildings.map((b) => [b.id, interiorPoint(b.footprint)]));
   const stages: CareerStageMap[] = [];
   const skipped: string[] = [];
-  let baseBuildingId: number | undefined;
+  let baseBuildingId = chosenBase;
   let keptPads: Vec2[] = [];
   config.career.stages.forEach(({ radius }, i) => {
     onStage(i, config.career.stages.length);
     try {
-      const source = stageSource(full, radius, config, centers);
+      const source = stageSource(full, radius, config, centers, aspect);
       const { map: raw, report } = assembleMap(
         {
           ...source,
@@ -136,12 +145,39 @@ export function buildCareer(
     }
   });
   if (stages.length < config.career.minStages) return { ok: false, error: skipped.join(' ; ') };
-  return { ok: true, career: { version: CAREER_MAP_VERSION, id, stages }, skipped };
+  return { ok: true, career: { version: CAREER_MAP_VERSION, id, ...(aspect === undefined ? {} : { aspect }), stages }, skipped };
+}
+
+/**
+ * Mêmes étapes autour d'une autre base, sans réseau : la plus grande carte
+ * contient toutes les rues et tous les bâtiments des autres.
+ */
+export function moveCareerBase(career: CareerMaps, buildingId: number, config: GameConfig): CareerResult {
+  const largest = career.stages.at(-1)?.map;
+  const first = career.stages[0]?.map;
+  const building = first?.buildings.find((b) => b.id === buildingId);
+  if (!largest || !first || !building || building.kind === 'annex') return { ok: false, error: 'bâtiment inconnu' };
+  const source: MapSource = {
+    id: career.id,
+    name: largest.name,
+    seed: first.seed,
+    zone: largest.bounds,
+    streets: largest.streets,
+    buildings: largest.buildings,
+    areas: largest.areas,
+    trees: largest.trees.length > 0,
+    ...(largest.attribution ? { attribution: largest.attribution } : {}),
+  };
+  try {
+    return buildCareer(source, career.id, config, undefined, career.aspect, buildingId);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /** Quartier imaginaire au plus grand rayon (hors connexion, ou lieu sans assez de rues). */
-export function imaginaryCareerSource(seed: number, name: string, config: GameConfig): MapSource {
-  const zone = playZone(config, careerMaxRadius(config));
+export function imaginaryCareerSource(seed: number, name: string, config: GameConfig, aspect?: number): MapSource {
+  const zone = playZone(config, careerMaxRadius(config), aspect);
   return districtSource(
     { id: 'career', kind: seed % 2 === 0 ? 'grille' : 'diagonales', entries: 20, seed, width: zone.maxX - zone.minX, height: zone.maxY - zone.minY },
     { name, trees: true },
@@ -158,8 +194,8 @@ export function buildCareerFrom(
     const source =
       request.kind === 'place'
         ? osmMapSource(request.place, JSON.parse(request.responseText) as OverpassResponse, config)
-        : imaginaryCareerSource(request.seed, request.name, config);
-    return buildCareer(source, request.id, config, onStage);
+        : imaginaryCareerSource(request.seed, request.name, config, request.aspect);
+    return buildCareer(source, request.id, config, onStage, request.kind === 'place' ? request.place.aspect : request.aspect);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

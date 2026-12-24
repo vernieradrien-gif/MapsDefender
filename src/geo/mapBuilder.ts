@@ -15,7 +15,7 @@ import { placeTowerSlots } from './slots';
 // Sert pour les cartes OpenStreetMap et pour les quartiers générés.
 //
 // Le graphe couvre la zone de jeu et ses abords : deux rues de la zone
-// reliées seulement par l'extérieur restent reliées, et les virus arrivent de
+// reliées seulement par l'extérieur restent reliées, et les robots arrivent de
 // l'extérieur de la carte, de tous les côtés, par les rues qui en sortent.
 
 export interface MapSource {
@@ -24,6 +24,8 @@ export interface MapSource {
   seed: number;
   /** Zone de jeu (carte affichée). */
   zone: Bounds;
+  /** Zone dessinée autour ; par défaut, la zone agrandie de osm.decorMargin. */
+  decor?: Bounds;
   /** Rues dessinées (elles peuvent dépasser de la zone). */
   streets: Street[];
   /** Rues du réseau, abords compris (par défaut les rues dessinées). */
@@ -211,7 +213,7 @@ export function assembleMap(source: MapSource, config: GameConfig): { map: GameM
   graph = attached.graph;
   const baseNode = attached.node;
 
-  // Entrées : les rues qui sortent de la carte, loin de son bord (les virus viennent de l'extérieur).
+  // Entrées : les rues qui sortent de la carte, loin de son bord (les robots viennent de l'extérieur).
   const entryNodes = graph.nodes
     .filter((n) => n.id !== baseNode && graph.adjacency[n.id]!.length === 1)
     .filter((n) => outsideDistance(n, zone) >= rules.entryLead / 2)
@@ -249,7 +251,7 @@ export function assembleMap(source: MapSource, config: GameConfig): { map: GameM
     config.mapRules,
   );
 
-  const decor = expand(zone, rules.decorMargin);
+  const decor = source.decor ?? expand(zone, rules.decorMargin);
   const hectares = ((decor.maxX - decor.minX) * (decor.maxY - decor.minY)) / 10000;
   const planting: TreePlanting = {
     sidewalk: 2.5,

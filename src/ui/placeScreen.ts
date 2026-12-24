@@ -32,6 +32,8 @@ export interface PlaceScreenState {
 export interface PlaceScreenHandlers {
   onSearch(query: string): void;
   onPick(index: number): void;
+  /** Choisir l'endroit sur la carte du monde. */
+  onWorld(): void;
   onMyPosition(): void;
   onRadius(radius: number): void;
   onSelectMap(id: string): void;
@@ -68,7 +70,7 @@ export class PlaceScreen extends Overlay {
     this.input.placeholder = t('place.searchPlaceholder');
     this.input.setAttribute('aria-label', t('place.searchLabel'));
     this.input.maxLength = 200;
-    this.searchButton = button(t('place.search'), 'button-primary place-search', () => {}, icons.search);
+    this.searchButton = button(t('place.search'), 'button-secondary place-search', () => {}, icons.search);
     this.searchButton.type = 'submit';
     form.append(this.input, this.searchButton);
     form.addEventListener('submit', (e) => {
@@ -92,6 +94,7 @@ export class PlaceScreen extends Overlay {
     content.append(
       this.heading,
       this.intro,
+      button(t('place.world'), 'button-primary button-large place-world', h.onWorld, icons.globe),
       form,
       this.positionButton,
       this.radiusLabel,

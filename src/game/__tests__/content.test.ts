@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from '../events';
 import { Game } from '../game';
-import { Rng } from '../rng';
 import { mapFactor } from '../scaling';
 import { heightBonus, sellValue, totalInvested, towerStats, upgradeCost } from '../towers';
 import type { GameMap } from '../types';
@@ -35,7 +34,7 @@ function roofMap(height: number): GameMap {
 
 describe('améliorations et revente', () => {
   const config = testConfig();
-  const pulve = config.towers.find((t) => t.id === 'pulverisateur')!;
+  const pulve = config.towers.find((t) => t.id === 'impulseur')!;
 
   it('coût d’amélioration = coût × 1,6^niveau, revente à 70 % du total investi', () => {
     expect(upgradeCost(pulve, 1, config.upgrades)).toBe(80);
@@ -56,7 +55,7 @@ describe('améliorations et revente', () => {
 
   it('3 niveaux au plus ; l’amélioration débite son coût', () => {
     const game = newGame(straightMap(), testConfig(), { startMoney: 1000 });
-    game.placeTower(1, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
     const tower = game.towerAt(1)!;
     const range0 = tower.range;
     expect(game.nextUpgradeCost(tower)).toBe(80);
@@ -77,7 +76,7 @@ describe('améliorations et revente', () => {
 
   it('refuse une amélioration trop chère sans débiter', () => {
     const game = newGame(straightMap(), testConfig(), { startMoney: 100 });
-    game.placeTower(1, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
     const tower = game.towerAt(1)!;
     expect(game.upgradeTower(tower.id)).toBe('insufficient-funds');
     expect(game.money).toBe(50);
@@ -87,7 +86,7 @@ describe('améliorations et revente', () => {
 
   it('la revente rend 70 % du total investi et libère l’emplacement', () => {
     const game = newGame(straightMap(), testConfig(), { startMoney: 1000 });
-    game.placeTower(1, 'diffuseur');
+    game.placeTower(1, 'mortier');
     const tower = game.towerAt(1)!;
     game.upgradeTower(tower.id);
     const invested = 100 + 160;
@@ -98,7 +97,7 @@ describe('améliorations et revente', () => {
     expect(game.towers).toHaveLength(0);
     expect(eventsOf(game.drainEvents(), 'towerSold')).toHaveLength(1);
     expect(game.sellTower(tower.id)).toBeNull();
-    expect(game.placeTower(1, 'pulverisateur')).toBe('ok');
+    expect(game.placeTower(1, 'impulseur')).toBe('ok');
   });
 });
 
@@ -125,16 +124,16 @@ describe('bonus de hauteur', () => {
 
   it('le bonus de hauteur se cumule avec les améliorations', () => {
     const game = newGame(roofMap(40), testConfig(), { startMoney: 2000 });
-    game.placeTower(3, 'pulverisateur');
+    game.placeTower(3, 'impulseur');
     const tower = game.towerAt(3)!;
     game.upgradeTower(tower.id);
-    const pulve = config.towers.find((t) => t.id === 'pulverisateur')!;
+    const pulve = config.towers.find((t) => t.id === 'impulseur')!;
     expect(tower.range).toBeCloseTo(pulve.range * (1 + pulve.perLevel.range) * 1.25, 6);
   });
 });
 
-describe('dispositifs sanitaires', () => {
-  /** Temps (s) avant que le premier virus atteigne la base. */
+describe('dispositifs', () => {
+  /** Temps (s) avant que le premier robot atteigne la base. */
   function firstHitTime(game: Game): number {
     game.callNextWave();
     for (let i = 0; i < 60 * 30; i++) {
@@ -144,21 +143,21 @@ describe('dispositifs sanitaires', () => {
     return Infinity;
   }
 
-  it('le purificateur ralentit de 40 % les virus dans son champ, sans dégâts', () => {
+  it('le purificateur ralentit de 40 % les robots dans son champ, sans dégâts', () => {
     const free = firstHitTime(newGame());
     const slowed = newGame();
-    slowed.placeTower(1, 'purificateur');
+    slowed.placeTower(1, 'cryo');
     const time = firstHitTime(slowed);
-    const speed = testConfig().enemies.find((e) => e.id === 'virus')!.speed;
+    const speed = testConfig().enemies.find((e) => e.id === 'rouleur')!.speed;
     expect(free).toBeCloseTo(100 / speed, 1);
     // Le champ couvre environ 78 m des 100 m de la rue.
     expect(time).toBeGreaterThan(free * 1.4);
     expect(slowed.kills).toBe(0);
   });
 
-  it('un virus dans le champ a sa vitesse réduite de 40 %', () => {
+  it('un robot dans le champ a sa vitesse réduite de 40 %', () => {
     const game = newGame();
-    game.placeTower(1, 'purificateur');
+    game.placeTower(1, 'cryo');
     game.callNextWave();
     run(game, 2);
     const enemy = game.enemies.find((e) => Math.abs(e.x - 50) < 25)!;
@@ -186,17 +185,17 @@ describe('dispositifs sanitaires', () => {
 describe('boss', () => {
   const config = testConfig();
 
-  it('un Méga-virus ferme la marche toutes les 10 vagues', () => {
-    const rng = new Rng(3);
+  it('un boss ferme la marche toutes les 10 vagues', () => {
+    const ids = config.enemies.filter((e) => e.boss).map((e) => e.id);
     for (let w = 1; w <= 30; w++) {
-      const plan = buildWavePlan(w, config.waves, rng);
-      const bosses = plan.enemies.filter((e) => e === 'megavirus').length;
+      const plan = buildWavePlan(w, config.waves, 3);
+      const bosses = plan.enemies.filter((e) => ids.includes(e)).length;
       expect(bosses).toBe(w % 10 === 0 ? 1 : 0);
-      if (bosses) expect(plan.enemies[plan.enemies.length - 1]).toBe('megavirus');
+      if (bosses) expect(ids).toContain(plan.enemies[plan.enemies.length - 1]);
     }
   });
 
-  it('neutralisé, il se divise en 3 Amas qui repartent de sa position', () => {
+  it('neutralisé, il se divise en 3 Trios qui repartent de sa position', () => {
     const c = testConfig((cfg) => {
       cfg.waves.bossEvery = 1;
       cfg.towers.find((t) => t.id === 'laser')!.damage = 100000;
@@ -205,18 +204,18 @@ describe('boss', () => {
     map.slots[0] = { id: 1, x: 380, y: 15, kind: 'pad', elevation: 0.6, buildingId: null };
     const game = newGame(map, c, { startMoney: 1000 });
     game.callNextWave();
-    expect(eventsOf(game.drainEvents(), 'waveStarted')[0]!.boss).toBe(true);
+    expect(eventsOf(game.drainEvents(), 'waveStarted')[0]!.boss).toBe('colosse');
     // Le laser est posé quand seul le boss reste en route.
     run(game, 6);
-    expect(game.enemies.map((e) => e.config.id)).toContain('megavirus');
+    expect(game.enemies.map((e) => e.config.id)).toContain('colosse');
     game.placeTower(1, 'laser');
     let split: Extract<GameEvent, { type: 'enemySplit' }> | undefined;
     for (let i = 0; i < 60 * 60 && !split; i++) {
       game.step(1 / 60);
       split = eventsOf(game.drainEvents(), 'enemySplit')[0];
     }
-    expect(split).toMatchObject({ enemyType: 'megavirus', count: 3 });
-    const amas = game.enemies.filter((e) => e.config.id === 'amas' && e.alive);
+    expect(split).toMatchObject({ enemyType: 'colosse', count: 3 });
+    const amas = game.enemies.filter((e) => e.config.id === 'trio' && e.alive);
     expect(amas.length).toBeGreaterThanOrEqual(2);
     for (const a of amas) expect(Math.abs(a.x - split!.x)).toBeLessThan(15);
     // La vague n'est soldée qu'une fois les fragments résolus.
@@ -236,7 +235,7 @@ describe('adaptation à la longueur des itinéraires', () => {
     expect(mapFactor(lineMap(5000).paths, config.mapScaling)).toBe(config.mapScaling.maxFactor);
   });
 
-  it('argent de départ et nombre de virus suivent le facteur de carte', () => {
+  it('argent de départ et nombre de robots suivent le facteur de carte', () => {
     const reference = new Game(lineMap(600), config);
     expect(reference.startMoney).toBe(200);
     const long = new Game(lineMap(780), config);

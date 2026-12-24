@@ -34,8 +34,8 @@ const bonuses = bonusesFrom(
   Object.fromEntries(config.progression.upgrades.map((u) => [u.id, Math.round(u.maxLevel * share)])),
   config.progression,
 );
-// --towers base : seulement les quatre premiers dispositifs (sans l'ioniseur ni le relais).
-const unlocked = config.towers.filter((t) => option('towers', 'base') === 'all' || t.unlock?.stat !== 'stars').map((t) => t.id);
+// --towers base : seulement les dispositifs d'un débutant (ceux du départ et des 10 premières vagues).
+const unlocked = config.towers.filter((t) => option('towers', 'base') === 'all' || !t.unlock || (t.unlock.stat === 'bestWave' && t.unlock.goal <= 10)).map((t) => t.id);
 
 interface Row {
   name: string;

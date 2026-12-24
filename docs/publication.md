@@ -81,7 +81,7 @@ Au premier envoi, accepte la **signature d'application par Google Play** (choix 
 | Nom, descriptions | [`store/fiche.md`](../store/fiche.md) |
 | Icône 512 × 512 | `store/icone-512.png` |
 | Image de présentation 1024 × 500 | `store/banniere-1024x500.png` |
-| Captures téléphone (7) | `store/captures/` |
+| Captures téléphone (8, numérotées ; ignorer 1-mega-virus, 6-succes et 7-ameliorations, anciennes) | `store/captures/` |
 | Catégorie | Jeu → Stratégie |
 | Règles de confidentialité | https://vernieradrien-gif.github.io/MapsDefender/confidentialite.html |
 
@@ -95,7 +95,7 @@ Pour refaire les images : `npm run store-assets` et `npm run captures-store`.
 | Annonces | **Oui**, l'application contient des annonces. |
 | Identifiant publicitaire | **Oui**, pour la publicité (AdMob). |
 | Public cible | **13 ans et plus** seulement. Cocher moins de 13 ans impose les règles « Familles », que cette configuration publicitaire ne respecte pas. |
-| Classification du contenu | Jeu. Pas de sang, de violence réaliste, de peur, de sexe, de drogue, de jeu d'argent, de discussion entre joueurs. Les virus sont des boules colorées. Partage de la position avec d'autres joueurs : non. |
+| Classification du contenu | Jeu. Pas de sang, de violence réaliste, de peur, de sexe, de drogue, de jeu d'argent, de discussion entre joueurs. Les adversaires sont des robots de dessin animé qui s'éteignent. Partage de la position avec d'autres joueurs : non. |
 | Application de santé, d'actualités, financière, gouvernementale | Non à tout. |
 | Autorisation de position | Seulement quand le joueur touche « Ma position », jamais en arrière-plan. |
 
@@ -142,6 +142,7 @@ l'appareil et s'efface dans Paramètres → Réinitialiser ; il n'y a pas de com
   modifie `public/servers.json` sur GitHub : toutes les applis installées suivent, sans nouvelle version.
   Quelques centaines de cartes par jour passent ; au-delà d'environ 1 000 par jour, il faudra un serveur
   payant ou des cartes préparées, ce qui sort de la règle « 0 € ».
+- **Carte du monde.** S'y approcher des rues interroge les mêmes serveurs (une requête à la fois) : cela compte dans ce total.
 - **maps.mail.ru** (dernier secours) est hébergé en Russie et reçoit les coordonnées demandées. C'est écrit dans
   la politique de confidentialité ; pour s'en passer, retire sa ligne de `public/servers.json` et de
   `DEFAULT_SERVERS` dans `src/geo/osmClient.ts`.

@@ -16,8 +16,8 @@ export interface TowerMenuInfo {
   roof: { bonus: number; height: number } | null;
   /** Coût de la prochaine amélioration, ou null au niveau maximal. */
   upgradeCost: number | null;
-  /** Renfort reçu d'un relais, ou donné par ce relais (0 = aucun). */
-  boost: { given: number; received: number };
+  /** Aide donnée par ce dispositif (sa nature : dégâts, portée, crédits), ou dégâts reçus d'un relais (0 = aucun). */
+  boost: { given: number; kind: string; received: number };
   sellValue: number;
 }
 
@@ -104,8 +104,8 @@ export class TowerMenu {
   update(info: TowerMenuInfo, money: number): void {
     this.info = info;
     setText(this.cardTitle, `${info.name} · ${t('tower.level', { level: info.level, max: info.maxLevel })}`);
-    const { given, received } = info.boost;
-    const boost = given > 0 ? t('tower.boostGiven', { percent: Math.round(given * 100) }) : received > 0 ? t('tower.boostReceived', { percent: Math.round(received * 100) }) : '';
+    const { given, kind, received } = info.boost;
+    const boost = given > 0 ? t(`tower.boostGiven.${kind}`, { percent: Math.round(given * 100) }) : received > 0 ? t('tower.boostReceived', { percent: Math.round(received * 100) }) : '';
     setText(this.cardRange, t('tower.range', { range: Math.round(info.range) }) + (boost ? ` · ${boost}` : ''));
     setText(
       this.cardBonus,

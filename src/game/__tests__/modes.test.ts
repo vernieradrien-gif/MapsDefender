@@ -26,7 +26,7 @@ describe('étoiles et difficultés', () => {
     expect(playableDifficulty('normal', { normal: 3, difficile: 3 }, config).id).toBe('normal');
   });
 
-  it('les virus sont plus résistants et plus rapides en Difficile', () => {
+  it('les robots sont plus résistants et plus rapides en Difficile', () => {
     const first = (id: string) => {
       const game = newGame(straightMap(), config, { difficulty: config.difficulties.find((d) => d.id === id)! });
       game.callNextWave();
@@ -41,23 +41,23 @@ describe('étoiles et difficultés', () => {
 
 describe('dispositifs à débloquer', () => {
   it('deux au départ, les autres selon les compteurs', () => {
-    expect(availableTowers([], config.towers)).toEqual(['pulverisateur', 'diffuseur']);
+    expect(availableTowers([], config.towers)).toEqual(['impulseur', 'mortier']);
     const stats = { ...emptyStats(), bestWave: 5 };
-    expect(newTowers(stats, [], config.towers).map((t) => t.id)).toEqual(['purificateur']);
-    expect(newTowers(stats, ['purificateur'], config.towers)).toEqual([]);
+    expect(newTowers(stats, [], config.towers).map((t) => t.id)).toEqual(['cryo']);
+    expect(newTowers(stats, ['cryo'], config.towers)).toEqual([]);
   });
 
   it('un dispositif fermé ne se pose pas, puis se pose dès qu’il est débloqué', () => {
-    const game = newGame(straightMap(), config, { unlocked: ['pulverisateur'], startMoney: 1000 });
+    const game = newGame(straightMap(), config, { unlocked: ['impulseur'], startMoney: 1000 });
     expect(game.placeTower(1, 'laser')).toBe('locked');
     expect(game.money).toBe(1000);
     game.unlock('laser');
     expect(game.placeTower(1, 'laser')).toBe('ok');
   });
 
-  it('l’ioniseur touche plusieurs virus d’une seule décharge', () => {
+  it('l’ioniseur touche plusieurs robots d’une seule décharge', () => {
     const game = newGame(straightMap(), testConfig((c) => (c.waves.spawnIntervalStart = c.waves.spawnIntervalMin = 0.2)), { startMoney: 1000 });
-    game.placeTower(1, 'ioniseur');
+    game.placeTower(1, 'arc');
     game.callNextWave();
     let hurt = 0;
     for (let i = 0; i < 100 && hurt < 2; i++) {
@@ -70,7 +70,7 @@ describe('dispositifs à débloquer', () => {
 
   it('le relais renforce ses voisins, tant qu’il est là', () => {
     const game = newGame(straightMap(), config, { startMoney: 1000 });
-    game.placeTower(1, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
     game.placeTower(2, 'relais');
     const tower = game.towerAt(1)!;
     expect(tower.boosted).toBeGreaterThan(0);
@@ -106,7 +106,7 @@ describe('carrière', () => {
   it('étape réussie : dispositifs (niveau compris) et crédits gardés', () => {
     let career = newCareer();
     const game = createStageGame(straightMap(), career, config, { startMoney: 500 });
-    game.placeTower(1, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
     game.upgradeTower(game.towerAt(1)!.id);
     game.skipToVictory();
     run(game, 0.1);

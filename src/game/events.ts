@@ -4,7 +4,7 @@
  */
 export type GameEvent =
   /** `called` : lancée en avance par le joueur. */
-  | { type: 'waveStarted'; wave: number; boss: boolean; called: boolean }
+  | { type: 'waveStarted'; wave: number; boss: string | null; called: boolean }
   | { type: 'waveCleared'; wave: number; bonus: number }
   /** Quartier dégagé après une série de vagues : pause avant la suivante. */
   | { type: 'breakStarted'; wave: number; seconds: number }
@@ -20,10 +20,16 @@ export type GameEvent =
       toX: number;
       toY: number;
     }
-  /** Rayon ou décharge ; `jump` : saut d'un virus au suivant (il ne part pas du dispositif). */
+  /** Rayon ou décharge ; `jump` : saut d'un robot au suivant (il ne part pas du dispositif). */
   | { type: 'beam'; towerId: number; towerType: string; fromX: number; fromY: number; toX: number; toY: number; jump?: boolean }
   | { type: 'impact'; towerType: string; x: number; y: number; radius: number }
   | { type: 'enemyDefeated'; enemyId: number; enemyType: string; x: number; y: number; reward: number }
+  /** Onde autour d'un dispositif. */
+  | { type: 'pulse'; towerId: number; towerType: string; x: number; y: number; radius: number }
+  | { type: 'enemyRevived'; x: number; y: number }
+  | { type: 'enemyBlinked'; fromX: number; fromY: number; toX: number; toY: number }
+  /** Crédits emportés par un robot arrivé à la base. */
+  | { type: 'stolen'; amount: number }
   | { type: 'enemySplit'; enemyType: string; x: number; y: number; count: number }
   | { type: 'bossSpawned'; enemyId: number; wave: number }
   | { type: 'baseHit'; damage: number; baseHp: number }

@@ -2,7 +2,7 @@ import type { AchievementProgress } from '../game/achievements';
 import type { AchievementConfig } from '../config';
 import { formatNumber, t } from '../i18n';
 import { el, escapeHtml } from './dom';
-import { achievementIcon, icons, towerIcon } from './icons';
+import { achievementIcon, icons, robotIcon, towerIcon } from './icons';
 import { button } from './menus';
 import { Overlay } from './screens';
 
@@ -56,7 +56,7 @@ export class AchievementsScreen extends Overlay {
 /** Annonce d'un succès pendant la partie : une à la fois, sans rien bloquer. */
 export class AchievementBanner {
   private readonly root: HTMLElement;
-  private readonly queue: { icon: string; kicker: string; name: string; gems: number }[] = [];
+  private readonly queue: { icon: string; kicker: string; name: string; gems: number; detail?: string }[] = [];
   private showing = false;
 
   constructor(parent: HTMLElement) {
@@ -79,6 +79,12 @@ export class AchievementBanner {
     if (!this.showing) this.next();
   }
 
+  /** Robot vu pour la première fois : son nom et ce qu'il faut savoir de lui. */
+  pushRobot(id: string): void {
+    this.queue.unshift({ icon: robotIcon(id), kicker: t('bestiary.new'), name: t(`enemy.${id}.name`), gems: 0, detail: t(`enemy.${id}.tip`) });
+    if (!this.showing) this.next();
+  }
+
   /** Écran de fin : il liste déjà les succès de la partie. */
   clear(): void {
     this.queue.length = 0;
@@ -92,12 +98,12 @@ export class AchievementBanner {
     this.root.innerHTML =
       `<span class="achievement-icon">${a.icon}</span>` +
       `<span class="achievement-text"><small>${escapeHtml(a.kicker)}</small>` +
-      `<strong>${escapeHtml(a.name)}</strong></span>` +
+      `<strong>${escapeHtml(a.name)}</strong>${a.detail ? `<small class="banner-detail">${escapeHtml(a.detail)}</small>` : ''}</span>` +
       (a.gems > 0 ? `<span class="achievement-gems">${icons.gem}+${a.gems}</span>` : '');
     this.root.classList.add('visible');
     setTimeout(() => {
       this.root.classList.remove('visible');
       setTimeout(() => this.next(), 300);
-    }, 2800);
+    }, a.detail ? 4200 : 2800);
   }
 }

@@ -61,19 +61,26 @@ export function createBot(game: Game, level: BotLevel, seed = 1): () => void {
 /** Dégâts par seconde « utiles » d'un type de tourelle, selon la vague. */
 function damageValue(config: TowerConfig, damage: number, fireInterval: number, wave: number): number {
   if (config.attack === 'field' || config.attack === 'support') return 0;
-  const dps = damage / fireInterval;
-  if (config.attack === 'beam') return dps * (wave >= 8 ? 1.1 : 0.5); // trop puissant contre les petits virus
+  // Un dispositif qui ne touche que le sol (ou que les airs) ne sert pas contre tout le monde.
+  const share = config.targets === 'air' ? (wave >= 6 ? 0.3 : 0) : config.targets === 'ground' ? 0.85 : 1;
+  const dps = (damage / fireInterval) * share;
+  if (config.priority === 'strong') return dps * (wave >= 12 ? 0.6 : 0.2);
+  if (config.attack === 'pulse') return dps * (config.knockback ? 3 : 2.2);
+  if (config.ramp) return dps * (wave >= 12 ? 1 + (config.ramp.max - 1) * 0.5 : 0.7);
+  if (config.dot) return dps * (1 + config.dot.factor * 0.6);
+  if (config.stun) return dps * 3;
+  if (config.attack === 'beam') return dps * (wave >= 8 ? 1.1 : 0.5); // trop puissant contre les petits robots
   if (config.chain) {
-    let share = 1;
-    for (let i = 1; i <= config.chain.jumps; i++) share += config.chain.falloff ** i * 0.5;
-    return dps * share;
+    let hits = 1;
+    for (let i = 1; i <= config.chain.jumps; i++) hits += config.chain.falloff ** i * 0.5;
+    return dps * hits;
   }
   return config.splashRadius > 0 ? dps * 2 : dps;
 }
 
 function createGoodBot(game: Game): () => void {
   const sampler = new CoverageSampler(game);
-  // Très grandes cartes : seulement les emplacements qui voient passer le plus de virus.
+  // Très grandes cartes : seulement les emplacements qui voient passer le plus de robots.
   const reference = game.config.towers[0]!.range;
   const slots = [...game.map.slots]
     .sort((a, b) => sampler.at(b.x, b.y, reference) - sampler.at(a.x, a.y, reference) || a.id - b.id)
@@ -83,6 +90,7 @@ function createGoodBot(game: Game): () => void {
     const stats = towerStats(config, level, heightBonus(slot, game.config.heightBonus));
     const covered = sampler.at(slot.x, slot.y, stats.range);
     const wave = Math.max(1, game.wavesLaunched);
+    if (config.support && config.support !== 'damage') return 0; // radar et recycleur : laissés au joueur
     if (config.attack === 'support') {
       // Un relais vaut les dégâts qu'il ajoute aux dispositifs voisins, moins ce qu'un autre relais donne déjà.
       let gain = 0;
@@ -113,8 +121,10 @@ function createGoodBot(game: Game): () => void {
   return () => {
     for (let guard = 0; guard < 6; guard++) {
       let best: { score: number; cost: number; run: () => void } | null = null;
+      // Il économise pour une bonne action, mais pas pendant plusieurs vagues.
+      const limit = game.money + 60 + 15 * game.wavesLaunched;
       const consider = (score: number, cost: number, run: () => void) => {
-        if (score > 0 && (!best || score > best.score)) best = { score, cost, run };
+        if (score > 0 && cost <= limit && (!best || score > best.score)) best = { score, cost, run };
       };
       for (const config of game.config.towers) {
         if (!game.isUnlocked(config.id)) continue;
@@ -150,8 +160,8 @@ function createGoodBot(game: Game): () => void {
 function createAverageBot(game: Game, seed: number): () => void {
   const rng = new Rng(seed);
   const sampler = new CoverageSampler(game);
-  const cycle = ['pulverisateur', 'pulverisateur', 'diffuseur', 'pulverisateur', 'purificateur', 'diffuseur', 'laser'];
-  const typical = game.config.towers.find((t) => t.id === 'pulverisateur') ?? game.config.towers[0]!;
+  const cycle = ['impulseur', 'impulseur', 'mortier', 'impulseur', 'cryo', 'mortier', 'intercepteur', 'laser'];
+  const typical = game.config.towers.find((t) => t.id === 'impulseur') ?? game.config.towers[0]!;
   const ranked = [...game.map.slots].sort(
     (a, b) => sampler.at(b.x, b.y, typical.range) - sampler.at(a.x, a.y, typical.range) || a.id - b.id,
   );

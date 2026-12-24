@@ -1,7 +1,7 @@
 import type { AchievementConfig } from '../config';
 import { formatNumber, t } from '../i18n';
 import { el, escapeHtml } from './dom';
-import { achievementIcon, icons, towerIcon, viruses } from './icons';
+import { achievementIcon, icons, mascots, towerIcon } from './icons';
 
 /** Étoiles pleines et vides. */
 export const starRow = (won: number, total: number) =>
@@ -173,7 +173,7 @@ export class EndScreen extends Overlay {
     this.root.classList.toggle('victory', r.victory);
     this.root.classList.toggle('defeat', !r.victory);
     this.content.innerHTML =
-      `<div class="mascots">${r.victory ? icons.base.replace('<svg', '<svg class="end-base"') : viruses.join('')}</div>` +
+      `<div class="mascots">${r.victory ? icons.base.replace('<svg', '<svg class="end-base"') : mascots().join('')}</div>` +
       `<h2 class="title">${escapeHtml(r.title)}</h2>` +
       `<p class="tagline">${escapeHtml(r.subtitle)}</p>` +
       (r.stars ? `<div class="end-stars">${starRow(r.stars.won, r.stars.total)}<small>${escapeHtml(r.stars.difficulty)}</small></div>` : '') +
@@ -183,7 +183,13 @@ export class EndScreen extends Overlay {
       row(t('end.wave'), r.waveText) +
       row(t('end.kills'), formatNumber(r.kills)) +
       (r.victory ? row(t('end.baseHp'), r.baseHp) : '') +
-      r.towers.map((tower) => `<div class="end-tower">${towerIcon(tower.id)}<span>${escapeHtml(t('towers.unlocked'))}</span><strong>${escapeHtml(tower.name)}</strong></div>`).join('') +
+      (r.towers.length > 0
+        ? `<div class="end-tower"><span>${escapeHtml(t(r.towers.length > 1 ? 'towers.unlockedMany' : 'towers.unlocked'))}</span>` +
+          r.towers
+            .map(({ id, name }) => (r.towers.length > 2 ? `<span role="img" aria-label="${escapeHtml(name)}">${towerIcon(id)}</span>` : `${towerIcon(id)}<strong>${escapeHtml(name)}</strong>`))
+            .join('') +
+          '</div>'
+        : '') +
       `<div class="end-gems">${icons.gem}<strong>${escapeHtml(t('end.gems', { gems: r.gems }))}</strong></div>` +
       (r.achievements.length > 0
         ? `<ul class="end-achievements">${shown

@@ -1,6 +1,6 @@
 import type { GameConfig } from '../config';
 import type { GameMap } from '../game/types';
-import { buildCareerFrom, type CareerRequest, type CareerResult } from './career';
+import { buildCareerFrom, moveCareerBase, type CareerMaps, type CareerRequest, type CareerResult } from './career';
 import { moveBase, type MovedBase } from './mapBuilder';
 import { buildPlaceMap, type BuildRequest, type BuildResult, type MapBuildFn } from './placeMap';
 
@@ -10,6 +10,7 @@ import { buildPlaceMap, type BuildRequest, type BuildResult, type MapBuildFn } f
 export type WorkerRequest =
   | { id: number; kind: 'build'; request: BuildRequest }
   | { id: number; kind: 'moveBase'; map: GameMap; buildingId: number }
+  | { id: number; kind: 'moveCareer'; maps: CareerMaps; buildingId: number }
   | { id: number; kind: 'career'; request: CareerRequest };
 
 export type WorkerResponse =
@@ -25,6 +26,8 @@ export interface MapWorker {
   moveBase(map: GameMap, buildingId: number): Promise<MovedBase | null>;
   /** Toutes les cartes d'une carrière ; `onStage` suit l'avancement. */
   buildCareer(request: CareerRequest, onStage: (done: number, total: number) => void): Promise<CareerResult>;
+  /** Carrière refaite autour d'une autre base. */
+  moveCareerBase(maps: CareerMaps, buildingId: number): Promise<CareerResult>;
 }
 
 type Job = { request: WorkerRequest; resolve: (response: WorkerResponse) => void; onStage?: (done: number, total: number) => void };
@@ -36,6 +39,7 @@ export function createMapWorker(config: GameConfig): MapWorker {
         const { id } = request;
         if (request.kind === 'build') resolve({ id, kind: 'build', result: buildPlaceMap(request.request, config) });
         else if (request.kind === 'moveBase') resolve({ id, kind: 'moveBase', result: moveBase(request.map, request.buildingId, config) });
+        else if (request.kind === 'moveCareer') resolve({ id, kind: 'career', result: moveCareerBase(request.maps, request.buildingId, config) });
         else resolve({ id, kind: 'career', result: buildCareerFrom(request.request, config) });
       }, 50),
     );
@@ -86,6 +90,10 @@ export function createMapWorker(config: GameConfig): MapWorker {
     moveBase: async (map, buildingId) => {
       const response = await send({ id: nextId++, kind: 'moveBase', map, buildingId });
       return response.kind === 'moveBase' ? response.result : null;
+    },
+    moveCareerBase: async (maps, buildingId) => {
+      const response = await send({ id: nextId++, kind: 'moveCareer', maps, buildingId });
+      return response.kind === 'career' ? response.result : { ok: false, error: 'réponse inattendue' };
     },
     buildCareer: async (request, onStage) => {
       const response = await send({ id: nextId++, kind: 'career', request }, onStage);

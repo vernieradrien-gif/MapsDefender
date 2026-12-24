@@ -6,13 +6,13 @@ StreetDefense : ton quartier
 
 ## Description courte (80 caractères au plus)
 
-Défends ton vrai quartier contre les virus : un tower defense sur tes rues.
+Défends ton vrai quartier contre les robots d'une IA, sur tes propres rues.
 
 ## Description complète (4 000 caractères au plus)
 
 Et si le terrain de jeu était ta propre rue ?
 
-StreetDefense est un jeu de stratégie qui se joue sur de vraies cartes. Tape une adresse ou utilise ta position : les rues et les bâtiments du quartier deviennent une ville miniature à défendre. Des virus arrivent par toutes les rues. Installe tes dispositifs sanitaires sur les toits et protège le bâtiment central pendant 30 vagues.
+StreetDefense est un jeu de stratégie qui se joue sur de vraies cartes. Touche un point de la carte du monde, tape une adresse ou utilise ta position : les rues et les bâtiments du quartier deviennent une ville miniature à défendre. Argos, l'intelligence artificielle qui gérait la ville, s'est retournée contre elle : ses robots arrivent par toutes les rues. Installe tes dispositifs sur les toits et protège le centre de contrôle pendant 30 vagues.
 
 TON QUARTIER, TA CARTE
 • Joue chez toi, dans ta ville d'enfance ou au bout du monde.
@@ -20,9 +20,11 @@ TON QUARTIER, TA CARTE
 • Les cartes créées restent sur ton téléphone et se rejouent sans connexion.
 
 UNE STRATÉGIE SIMPLE À PRENDRE EN MAIN
-• 6 dispositifs, dont 4 à débloquer en jouant.
+• 16 dispositifs, dont 14 à débloquer en jouant.
 • Chaque bâtiment peut en recevoir un. Plus le toit est haut, plus la portée est grande.
-• 5 virus, dont le Méga-virus qui revient toutes les 10 vagues.
+• 25 robots : volants, blindés, furtifs, réparateurs… et 4 boss.
+• Un bestiaire qui explique chaque robot et comment l'arrêter.
+• La prochaine vague est annoncée : prépare la bonne défense.
 • Se joue d'une main, avec un petit tutoriel pour débuter.
 
 UNE CARRIÈRE QUI GRANDIT
@@ -32,7 +34,7 @@ UNE CARRIÈRE QUI GRANDIT
 PROGRESSE À CHAQUE PARTIE
 • 3 difficultés et des étoiles à gagner sur chaque carte.
 • Un mode sans fin pour battre ton record.
-• 36 succès à débloquer, qui rapportent des gemmes.
+• 39 succès à débloquer, qui rapportent des gemmes.
 • Des améliorations permanentes à choisir.
 
 DES PUBLICITÉS QUI TE RESPECTENT
@@ -44,6 +46,6 @@ Il faut une connexion pour créer une nouvelle carte et pour les publicités. La
 
 Données cartographiques © OpenStreetMap contributors, licence ODbL.
 
-## Notes de la version 1.1.0 (500 caractères au plus)
+## Notes de la version 1.2.0 (500 caractères au plus)
 
-Joue sur les vraies rues de ton quartier ! Mode Carrière avec une carte qui s'agrandit, 3 difficultés, mode sans fin, 6 dispositifs, 36 succès et des améliorations permanentes. Merci pour tes retours !
+Argos, une IA, a pris la ville ! 25 robots à affronter, 16 dispositifs futuristes et un bestiaire. Choisis où jouer sur la carte du monde, puis le bâtiment à protéger au début de chaque partie. Nouvelle ambiance au crépuscule, vagues annoncées à l'avance, cartes adaptées aux écrans larges. Ta progression est gardée. Merci pour tes retours !

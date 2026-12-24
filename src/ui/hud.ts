@@ -1,7 +1,7 @@
 import type { Game } from '../game/game';
 import { formatNumber, t } from '../i18n';
-import { el, setText } from './dom';
-import { icons } from './icons';
+import { el, escapeHtml, setText } from './dom';
+import { icons, robotIcon } from './icons';
 
 export interface HudHandlers {
   onNextWave(): void;
@@ -33,6 +33,9 @@ export class Hud {
   private readonly waveButton: HTMLButtonElement;
   private readonly waveLabel: HTMLElement;
   private readonly speedLabel: HTMLElement;
+  /** Robots de la vague suivante ; refait seulement quand la vague change. */
+  private readonly preview: HTMLElement;
+  private previewKey = '';
 
   constructor(parent: HTMLElement, handlers: HudHandlers) {
     this.top = el('header', 'hud hud-top');
@@ -71,7 +74,8 @@ export class Hud {
     speed.append(this.speedLabel);
     speed.addEventListener('click', handlers.onSpeed);
 
-    this.bottom.append(this.waveButton, speed);
+    this.preview = el('div', 'wave-preview');
+    this.bottom.append(this.preview, this.waveButton, speed);
 
     this.bonus = el('button', 'boost-button hidden', icons.gift);
     this.bonus.type = 'button';
@@ -113,7 +117,28 @@ export class Hud {
     this.waveButton.classList.toggle('hint', on);
   }
 
+  /** Ce qui arrive ensuite : chaque robot et son nombre, le boss mis en avant. */
+  private updatePreview(game: Game): void {
+    const key = `${game.map.id}|${game.mode}|${game.wavesLaunched}|${game.endless}|${game.canCallNextWave()}`;
+    if (key === this.previewKey) return;
+    this.previewKey = key;
+    const boss = new Set(game.config.enemies.filter((e) => e.boss).map((e) => e.id));
+    const next = [...game.nextWave()];
+    this.preview.innerHTML =
+      next.length === 0
+        ? `<span>${escapeHtml(t('hud.noNext'))}</span>`
+        : `<span>${escapeHtml(t('hud.next', { wave: game.wavesLaunched + 1 }))}</span>` +
+          next
+            .sort(([a], [b]) => Number(boss.has(b)) - Number(boss.has(a)))
+            .map(([id, n]) => {
+              const name = escapeHtml(t(`enemy.${id}.name`));
+              return `<span class="wave-robot${boss.has(id) ? ' boss' : ''}" title="${name}" role="img" aria-label="${name} ×${n}">${robotIcon(id)}${boss.has(id) ? name : `×${n}`}</span>`;
+            })
+            .join('');
+  }
+
   update(game: Game, speed: number): void {
+    this.updatePreview(game);
     setText(this.money, formatNumber(game.money));
     setText(this.hp, String(game.baseHp));
     this.hpStat.classList.toggle('stat-danger', game.baseHp <= game.baseMaxHp * 0.25);

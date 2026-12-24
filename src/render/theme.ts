@@ -1,5 +1,5 @@
 // Thème visuel « ville miniature » : couleurs douces, lumière venant du
-// nord-ouest, ombres vers le sud-est. Les tailles des virus et des dispositifs
+// nord-ouest, ombres vers le sud-est. Les tailles des robots et des dispositifs
 // sont en pixels CSS à l'échelle de référence, multipliées par un facteur
 // d'adaptation à l'écran ; les rues et bâtiments sont en mètres.
 
@@ -18,8 +18,8 @@ export const theme = {
   camera: {
     maxZoom: 4,
     overscroll: 50,
-    /** Hauteur (m) de la carte de référence : au-delà, le zoom maximal augmente d'autant. */
-    referenceHeight: 900,
+    /** Surface (m²) de la carte de référence (500 × 900) : au-delà, le zoom maximal augmente. */
+    referenceArea: 450_000,
     /** Durée du dézoom quand une carrière passe à une carte plus grande (s). */
     growSeconds: 1.8,
   },
@@ -27,134 +27,203 @@ export const theme = {
   /** Hauteur projetée : 1 m de hauteur = heightFactor m vers le haut de l'écran. */
   heightFactor: 0.5,
   /** Ombre portée par mètre de hauteur (m au sol). */
-  shadow: { dx: 0.45, dy: 0.32, color: '#29405a', alpha: 0.2 },
+  shadow: { dx: 0.45, dy: 0.32, color: '#060b1e', alpha: 0.4 },
   /** Direction (au sol) d'où vient la lumière, pour l'ombrage des murs et des toits. */
   light: { x: -0.7, y: -0.55 },
 
-  ground: '#d3e6b5',
-  groundSpeckle: 'rgba(120, 170, 90, 0.16)',
-  park: '#b9dc94',
-  parkEdge: '#a3cf7f',
-  parkPath: '#f3e7c9',
-  wood: '#93c47a',
-  woodEdge: '#7fb468',
-  water: '#7fcdf2',
-  waterDeep: '#5fb6e6',
-  waterRim: '#e9f6fb',
-  plaza: '#eef0f2',
-  plazaLine: '#d9dee5',
+  /** Carte du monde (choix du lieu) : écran de surveillance, sombre et lumineux. */
+  world: {
+    sea: '#0a1628',
+    land: '#17324b',
+    grid: 'rgba(110, 205, 255, 0.07)',
+    coast: '#46cfe6',
+    coastGlow: 'rgba(70, 207, 230, 0.16)',
+    border: 'rgba(150, 195, 225, 0.35)',
+    country: '#93b8d1',
+    city: '#ffd27a',
+    cityGlow: 'rgba(255, 190, 90, 0.22)',
+    label: '#eef8ff',
+    labelOutline: '#0a1628',
+    streetName: '#d5e9f6',
+    roads: { street: '#4d7294', road: '#7ba6c4', main: '#ffc56b', water: '#2a7fb8', coast: '#46cfe6' },
+    pin: '#5dffd0',
+    zone: 'rgba(93, 255, 208, 0.16)',
+  },
 
-  sidewalk: '#ece8e1',
-  curb: '#d6d0c6',
-  road: '#8f97a8',
-  roadLine: 'rgba(255, 255, 255, 0.7)',
+  /** Quartier au crépuscule, sous l'emprise d'Argos : tons bleus, fenêtres et réverbères allumés. */
+  ground: '#33506b',
+  groundSpeckle: 'rgba(120, 180, 200, 0.10)',
+  park: '#2f6a68',
+  parkEdge: '#3f8a80',
+  parkPath: '#7f93a8',
+  wood: '#285a5c',
+  woodEdge: '#357470',
+  water: '#1d5f9a',
+  waterDeep: '#174c84',
+  waterRim: '#4fc3e8',
+  plaza: '#51658a',
+  plazaLine: '#6d83ab',
+
+  sidewalk: '#566889',
+  curb: '#6fb7d6',
+  road: '#232c48',
+  roadLine: 'rgba(122, 214, 255, 0.55)',
+  /** Réverbères le long des rues : couleur, espacement et rayon de la lueur (m). */
+  lamp: { glow: '#ffcf87', core: '#fff1d0', spacing: 34, radius: 9 },
 
   /** Couleurs par usage de bâtiment (variantes choisies par `palette`). */
   buildings: {
     house: {
-      walls: ['#f7ead2', '#f4dcc8', '#e1ecdf', '#e0e8f2', '#ece3ef', '#f6ecc4'],
-      gableRoofs: ['#d9806a', '#8191b3', '#6aa9a2', '#c98a73', '#a99c90', '#d6a25e'],
-      flatRoofs: ['#efebe4', '#e3e9ee', '#ece4ea', '#e9ede3', '#f1ece0', '#e6e6ef'],
+      walls: ['#c3b5d0', '#c9adb8', '#a9bccb', '#a7b4d6', '#b9abd3', '#ccbcb4'],
+      gableRoofs: ['#a5607c', '#5e6ca6', '#3f8691', '#8f5f8e', '#6a7396', '#b07a68'],
+      flatRoofs: ['#8f9bbd', '#8596b8', '#998fb8', '#849eb0', '#9f9ab8', '#8b8fbe'],
     },
     apartments: {
-      walls: ['#eef0f4', '#f1ebe3', '#e5ecef', '#ece9f1', '#efede6', '#e6eee8'],
-      gableRoofs: ['#8191b3'],
-      flatRoofs: ['#d9dee6', '#dcd8d0', '#d3dde0', '#dad6e0', '#dedbd2', '#d4ddd6'],
+      walls: ['#a4b1d0', '#b1abc9', '#9db5c8', '#aca6cd', '#a9afc4', '#9db8c0'],
+      gableRoofs: ['#5e6ca6'],
+      flatRoofs: ['#7886ae', '#847fa9', '#6f8fa8', '#7f7bab', '#7c84a2', '#6f909c'],
     },
     public: {
-      walls: ['#fbf6ec', '#f3f1ea', '#f6efe6'],
-      gableRoofs: ['#b5705c', '#7f8fae'],
-      flatRoofs: ['#e9d9c2', '#dfe3d2', '#e5dccf'],
+      walls: ['#d3cbd8', '#c8c8da', '#d2c3cc'],
+      gableRoofs: ['#99597a', '#5f74a8'],
+      flatRoofs: ['#a99cb8', '#92a3b4', '#a497ae'],
     },
     commercial: {
-      walls: ['#e4e6ea', '#e9e3da', '#dfe5e3'],
-      gableRoofs: ['#9aa3b2'],
-      flatRoofs: ['#c9ced6', '#cfcac2', '#c6cfcc'],
+      walls: ['#8d9bc0', '#9b95b8', '#88a3b4'],
+      gableRoofs: ['#5d6b94'],
+      flatRoofs: ['#6675a0', '#746f9b', '#5f8299'],
     },
     annex: {
-      walls: ['#d8cbb8', '#cfd3d8', '#d9d0c4'],
-      gableRoofs: ['#a58a73', '#8d96a3'],
-      flatRoofs: ['#b9b2a8', '#b3b8bf', '#bdb4a9'],
+      walls: ['#8b8aa6', '#8290a8', '#9088a4'],
+      gableRoofs: ['#6b6286', '#5b6b88'],
+      flatRoofs: ['#6c7290', '#667a92', '#706c8c'],
     },
   } as Record<BuildingKind, BuildingColors>,
-  window: 'rgba(90, 120, 160, 0.35)',
+  /** Fenêtres : allumées ou éteintes (tirage propre à chaque bâtiment). */
+  window: { lit: '#ffdb8c', off: 'rgba(24, 34, 66, 0.55)', litShare: 0.55 },
 
   /** Bâtiments publics reconnaissables : clocher, drapeau de la mairie, toit des écoles. */
   landmarks: {
-    steeple: '#f3ece0',
-    spire: '#7d8bab',
-    pole: '#8a8f9c',
-    flag: ['#1f5fbf', '#ffffff', '#e5414b'],
-    schoolFlatRoof: '#f2c35b',
-    schoolGableRoof: '#e48a4f',
+    steeple: '#d3cbd8',
+    spire: '#5b6ba0',
+    pole: '#b7c1d8',
+    flag: ['#3f7fe0', '#ffffff', '#ff5c66'],
+    schoolFlatRoof: '#d9a94e',
+    schoolGableRoof: '#cd7a4c',
   },
 
-  /** Bâtiment à protéger : blanc et bleu-vert, croix sur le toit. */
+  /** Bâtiment à protéger : blanc, toit turquoise lumineux, bouclier. */
   base: {
-    walls: '#ffffff',
-    roof: '#2bb3a6',
-    roofEdge: '#1f8f85',
-    cross: '#ffffff',
-    halo: 'rgba(43, 179, 166, 0.28)',
+    walls: '#f4fbff',
+    roof: '#12b5a9',
+    roofEdge: '#7dfff0',
+    emblem: '#ffffff',
+    halo: '#2ff0dc',
   },
 
-  trees: ['#6fbf5e', '#5aae55', '#86c96a', '#4f9f63'],
-  trunk: '#9a6b47',
+  trees: ['#3f9a86', '#358677', '#53a88a', '#2f7d7c'],
+  trunk: '#6b5a72',
 
-  pad: { top: '#f4f6f8', side: '#c5cbd6', stripe: '#2bb3a6' },
+  pad: { top: '#3a4870', side: '#28324f', stripe: '#2ff0dc' },
   /**
    * Repères ⊕ des emplacements libres. Chaque bâtiment en a un : sans zoom, on ne
    * montre qu'une sélection lisible (à moins de `nearRoute` m d'un itinéraire,
    * espacés d'au moins `spacing` m ; les autres bâtiments restent touchables) ;
    * à partir du zoom `allFromZoom`, tous ceux visibles.
    */
-  slotMarker: { ring: '#ffffff', fill: 'rgba(255, 255, 255, 0.75)', plus: '#1f9e93', nearRoute: 40, spacing: 28, allFromZoom: 2 },
+  slotMarker: { ring: '#7dfff0', fill: 'rgba(12, 30, 58, 0.72)', plus: '#ffffff', nearRoute: 40, spacing: 46, allFromZoom: 2 },
 
   /** Flèche du tutoriel. */
-  hint: '#d9480f',
+  hint: '#ff7a1f',
 
-  /** Repères d'entrée des virus. */
-  entry: { fill: 'rgba(232, 72, 85, 0.22)', ring: '#e84855', arrow: '#ffffff', pulse: 'rgba(232, 72, 85, 0.5)' },
+  /** Repères d'entrée des robots. */
+  entry: { fill: 'rgba(255, 59, 82, 0.28)', ring: '#ff3b52', arrow: '#ffffff', pulse: 'rgba(255, 70, 92, 0.75)' },
 
-  /** Dispositifs sanitaires : blanc et bleu-vert, une couleur d'accent chacun. */
+  /** Dispositifs : coque blanche, ombre bleutée, une lumière chacun. */
   towers: {
-    pulverisateur: { main: '#ffffff', dark: '#cfe3e1', accent: '#20a99d' },
-    diffuseur: { main: '#ffffff', dark: '#cfe3e1', accent: '#3a86c8' },
-    laser: { main: '#ffffff', dark: '#d5dbe8', accent: '#7b5cff' },
-    purificateur: { main: '#ffffff', dark: '#cfe3e1', accent: '#36c2b4' },
-    ioniseur: { main: '#ffffff', dark: '#d5dbe8', accent: '#e0a100' },
-    relais: { main: '#ffffff', dark: '#d9d5e6', accent: '#d9569b' },
+    impulseur: { main: '#f7faff', dark: '#8f9cbc', accent: '#19e0d0' },
+    mortier: { main: '#f7faff', dark: '#8f9cbc', accent: '#3f9dff' },
+    laser: { main: '#f7faff', dark: '#8f9cbc', accent: '#9a6bff' },
+    cryo: { main: '#f7faff', dark: '#8f9cbc', accent: '#6fe3ff' },
+    arc: { main: '#f7faff', dark: '#8f9cbc', accent: '#ffd21f' },
+    relais: { main: '#f7faff', dark: '#8f9cbc', accent: '#ff6fc0' },
+    intercepteur: { main: '#f7faff', dark: '#8f9cbc', accent: '#4f8dff' },
+    filet: { main: '#f7faff', dark: '#8f9cbc', accent: '#ffab4a' },
+    perceur: { main: '#f7faff', dark: '#8f9cbc', accent: '#ff5c74' },
+    radar: { main: '#f7faff', dark: '#8f9cbc', accent: '#35d6f0' },
+    satellite: { main: '#f7faff', dark: '#8f9cbc', accent: '#7c86ff' },
+    pirate: { main: '#f7faff', dark: '#8f9cbc', accent: '#3df08a' },
+    onde: { main: '#f7faff', dark: '#8f9cbc', accent: '#b07bff' },
+    prisme: { main: '#f7faff', dark: '#8f9cbc', accent: '#ff62b8' },
+    recycleur: { main: '#f7faff', dark: '#8f9cbc', accent: '#ffcb2e' },
+    repousseur: { main: '#f7faff', dark: '#8f9cbc', accent: '#ff8b38' },
   } as Record<string, { main: string; dark: string; accent: string }>,
-  towerBody: '#2bb3a6',
-  towerBodyDark: '#1f8f85',
+  /** Plateforme de graphite des dispositifs. */
+  towerDeck: { top: '#222b44', light: '#5d6c92', side: '#2c3654' },
+  towerBody: '#19e0d0',
   levelPip: '#ffc93c',
 
-  /** Virus stylisés : corps, pointes et taille (px à l'échelle de référence). */
+  /** Robots : couleurs, taille (px à l'échelle de référence), allure et signe distinctif (voir robots.ts). */
   enemies: {
-    virus: { body: '#e8636f', dark: '#c4404f', spikes: 10, size: 7 },
-    variant: { body: '#f2a03d', dark: '#d07b16', spikes: 8, size: 5.8 },
-    amas: { body: '#9b6fd6', dark: '#7a4fb8', spikes: 12, size: 9 },
-    blinde: { body: '#5b7a8c', dark: '#3e5a6b', spikes: 14, size: 11 },
-    megavirus: { body: '#c0304a', dark: '#8f1f36', spikes: 18, size: 17 },
-  } as Record<string, { body: string; dark: string; spikes: number; size: number }>,
+    rouleur: { body: '#ff7583', dark: '#a8324a', size: 7, shape: 'wheels' },
+    fourmi: { body: '#ffab45', dark: '#b0600f', size: 5.8, shape: 'legs' },
+    trio: { body: '#b184f5', dark: '#6b3fa6', size: 9, shape: 'swarm' },
+    drone: { body: '#58c0fb', dark: '#2370ad', size: 7, shape: 'flyer' },
+    blinde: { body: '#8fa9c0', dark: '#4d667e', size: 10.5, shape: 'tank', mark: 'plates' },
+    egide: { body: '#6f9aff', dark: '#3553b4', size: 8.5, shape: 'wheels' },
+    pilleur: { body: '#c49a6c', dark: '#79552f', size: 7.5, shape: 'legs', mark: 'coin' },
+    reparateur: { body: '#f2f6fb', dark: '#94a3b8', size: 8, shape: 'wheels', mark: 'cross' },
+    nerveux: { body: '#ff8a4a', dark: '#b8430f', size: 7.5, shape: 'legs', mark: 'arrow' },
+    spectre: { body: '#a2aad6', dark: '#5c6396', size: 7.5, shape: 'ball', mark: 'eye' },
+    ruche: { body: '#edba36', dark: '#97700f', size: 11, shape: 'tank', mark: 'hex' },
+    toutterrain: { body: '#a3c763', dark: '#5f8030', size: 9, shape: 'tank' },
+    commandant: { body: '#ee4565', dark: '#8e1836', size: 9.5, shape: 'wheels', mark: 'waves' },
+    nuee: { body: '#45cfe3', dark: '#1a7d92', size: 10, shape: 'swarm' },
+    essaim: { body: '#45cfe3', dark: '#1a7d92', size: 5, shape: 'flyer' },
+    brouilleur: { body: '#8f73d6', dark: '#4d3691', size: 9, shape: 'wheels', mark: 'waves' },
+    sauteur: { body: '#6189ff', dark: '#2c4cbd', size: 8, shape: 'ball', mark: 'arrow' },
+    cargo: { body: '#e0a05c', dark: '#8f5a26', size: 12, shape: 'flyer', mark: 'plates' },
+    phenix: { body: '#ff7b36', dark: '#a83a0c', size: 8.5, shape: 'ball', mark: 'core' },
+    titan: { body: '#7f91a8', dark: '#3e4c5f', size: 14, shape: 'tank', mark: 'plates' },
+    miroir: { body: '#d8edf8', dark: '#7fa5bb', size: 8.5, shape: 'wheels', mark: 'mirror' },
+    colosse: { body: '#ee4565', dark: '#8e1836', size: 17, shape: 'tank', mark: 'crown' },
+    reine: { body: '#edba36', dark: '#97700f', size: 17, shape: 'ball', mark: 'crown' },
+    tempete: { body: '#4f8af0', dark: '#22479a', size: 16, shape: 'flyer', mark: 'crown' },
+    argos: { body: '#4a4f74', dark: '#1c1f36', size: 18, shape: 'wheels', mark: 'crown' },
+  } as Record<string, { body: string; dark: string; size: number; shape: 'wheels' | 'legs' | 'tank' | 'flyer' | 'ball' | 'swarm'; mark?: string }>,
+  robot: {
+    /** Châssis commun à tous les robots. */
+    frame: '#161c33',
+    visor: '#0b0e1f',
+    eye: '#ff3347',
+    hackedEye: '#3dff96',
+    wheel: '#1b213b',
+    metal: '#aab6d3',
+    rotor: 'rgba(150, 190, 255, 0.28)',
+    signal: '#ff5f8a',
+    shield: 'rgba(110, 175, 255, 0.95)',
+    shieldFill: 'rgba(120, 180, 255, 0.2)',
+    stun: 'rgba(255, 214, 80, 0.95)',
+  },
   slowTint: 'rgba(100, 200, 255, 0.55)',
 
-  droplet: { fill: 'rgba(170, 235, 230, 0.9)', stroke: '#20a99d' },
-  capsule: { fill: '#ffffff', band: '#3a86c8' },
+  capsule: { fill: '#ffffff', band: '#3f9dff' },
   cloud: { fill: 'rgba(190, 240, 235, 0.55)', edge: 'rgba(120, 210, 200, 0.8)' },
   beam: { core: '#f3eeff', glow: 'rgba(123, 92, 255, 0.55)' },
-  /** Décharge de l'ioniseur. */
+  /** Décharge de l'arc électrique. */
   spark: { core: '#fffbe6', glow: 'rgba(240, 180, 20, 0.7)' },
-  /** Zone d'un relais. */
-  support: { fill: 'rgba(217, 86, 155, 0.06)', ring: 'rgba(217, 86, 155, 0.45)' },
-  field: { fill: 'rgba(54, 194, 180, 0.10)', ring: 'rgba(54, 194, 180, 0.55)' },
+  /** Zone d'un dispositif d'aide. */
+  support: { fill: 'rgba(255, 111, 192, 0.06)', ring: 'rgba(255, 111, 192, 0.45)' },
+  field: { fill: 'rgba(111, 227, 255, 0.12)', ring: 'rgba(111, 227, 255, 0.6)' },
 
-  hpBar: { back: 'rgba(40, 50, 70, 0.55)', good: '#3fbf6b', mid: '#ffcc4d', low: '#ff5a6e' },
-  range: { stroke: 'rgba(255, 255, 255, 0.95)', fill: 'rgba(255, 255, 255, 0.18)', next: 'rgba(43, 179, 166, 0.9)' },
-  dissolve: ['#ffffff', '#d8f3ef', '#bfe9e3'],
+  hpBar: { back: 'rgba(6, 10, 26, 0.75)', good: '#3fbf6b', mid: '#ffcc4d', low: '#ff5a6e' },
+  range: { stroke: 'rgba(255, 255, 255, 0.95)', fill: 'rgba(170, 225, 255, 0.14)', next: 'rgba(47, 240, 220, 0.95)' },
+  dissolve: ['#ffd45e', '#ffffff', '#ff6b7c'],
+  /** Sens de marche sur les itinéraires, montré entre deux vagues. */
+  flow: 'rgba(255, 84, 104, 0.9)',
   coinText: '#ffc93c',
   damageText: '#ff5a6e',
-  textOutline: 'rgba(40, 45, 60, 0.75)',
+  textOutline: 'rgba(8, 12, 30, 0.85)',
   fallback: '#cccccc',
 
   /** Échelle (px CSS par mètre) pour laquelle les tailles ci-dessus sont prévues. */

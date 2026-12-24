@@ -1,16 +1,5 @@
 import type { Vec2 } from '../game/types';
-import { t } from '../i18n';
 import type { ViewRect } from '../render/camera';
-import { el, escapeHtml } from './dom';
-
-export interface RadialOption {
-  id: string;
-  label: string;
-  /** Deuxième ligne de l'étiquette (rôle de la tourelle). */
-  detail?: string;
-  cost: number;
-  iconHtml: string;
-}
 
 /** Encombrement d'un bouton autour de son centre (px), étiquette comprise. */
 const HALF_WIDTH = 52;
@@ -109,90 +98,4 @@ function rowPositions(center: Vec2, count: number, view: ViewRect): Vec2[] {
     const inRow = row === 0 ? perRow : count - perRow;
     return { x: x + ((i % perRow) - (inRow - 1) / 2) * ROW_STEP, y: y + row * ROW_GAP };
   });
-}
-
-/** Menu radial de construction ouvert sur un emplacement vide. */
-export class RadialMenu {
-  readonly root: HTMLElement;
-  private readonly items: { option: RadialOption; button: HTMLButtonElement; price: HTMLElement; cost: number }[] = [];
-  private _slotId: number | null = null;
-  private lastMoney = -1;
-
-  constructor(parent: HTMLElement, options: RadialOption[], onPick: (optionId: string) => void) {
-    this.root = el('div', 'radial hidden');
-    for (const option of options) {
-      const detail = option.detail ? `<small>${escapeHtml(option.detail)}</small>` : '';
-      const button = el(
-        'button',
-        'radial-item',
-        `<span class="radial-icon">${option.iconHtml}</span>` +
-          `<span class="radial-price">${escapeHtml(t('tower.cost', { cost: option.cost }))}</span>` +
-          `<span class="radial-label">${escapeHtml(option.label)}${detail}</span>`,
-      );
-      button.type = 'button';
-      button.setAttribute('aria-label', `${option.label} (${option.cost})`);
-      button.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onPick(option.id);
-      });
-      this.items.push({ option, button, price: button.querySelector('.radial-price') as HTMLElement, cost: option.cost });
-      this.root.append(button);
-    }
-    parent.append(this.root);
-  }
-
-  get slotId(): number | null {
-    return this._slotId;
-  }
-
-  get isOpen(): boolean {
-    return this._slotId !== null;
-  }
-
-  /** `available` : dispositifs débloqués ; les autres n'apparaissent pas (ils sont présentés dans les Améliorations). */
-  open(slotId: number, center: Vec2, view: ViewRect, money: number, available: (id: string) => boolean = () => true): void {
-    this._slotId = slotId;
-    for (const { button, option } of this.items) button.classList.toggle('hidden', !available(option.id));
-    const shown = this.items.filter(({ option }) => available(option.id));
-    const positions = radialPositions(center, shown.length, view);
-    shown.forEach(({ button }, i) => {
-      const p = positions[i]!;
-      button.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
-    });
-    this.lastMoney = -1;
-    this.updateMoney(money);
-    this.root.classList.remove('hidden');
-  }
-
-  close(): void {
-    this._slotId = null;
-    this.root.classList.add('hidden');
-  }
-
-  /** Grise les tours trop chères (elles restent touchables pour expliquer pourquoi). */
-  updateMoney(money: number): void {
-    if (money === this.lastMoney) return;
-    this.lastMoney = money;
-    for (const { button, cost } of this.items) {
-      const affordable = money >= cost;
-      button.classList.toggle('unaffordable', !affordable);
-      button.setAttribute('aria-disabled', String(!affordable));
-    }
-  }
-
-  /** Prix réels (un dispositif offert coûte 0) puis disponibilité selon l'argent. */
-  updatePrices(costOf: (id: string) => number, money: number): void {
-    let changed = false;
-    for (const item of this.items) {
-      const cost = costOf(item.option.id);
-      if (cost === item.cost) continue;
-      item.cost = cost;
-      item.price.textContent = cost === 0 ? t('tower.free') : t('tower.cost', { cost });
-      item.price.classList.toggle('radial-price-free', cost === 0);
-      item.button.setAttribute('aria-label', `${item.option.label} (${cost === 0 ? t('tower.free') : cost})`);
-      changed = true;
-    }
-    if (changed) this.lastMoney = -1;
-    this.updateMoney(money);
-  }
 }

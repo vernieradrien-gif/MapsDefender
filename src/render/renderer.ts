@@ -1,16 +1,20 @@
 import type { Game, Projectile } from '../game/game';
 import type { Building, GameMap, TowerSlot, Vec2 } from '../game/types';
-import { distanceToSegment, uniqueSegments } from '../game/path';
+import { distanceToSegment, uniqueSegments, type PathSample } from '../game/path';
 import { interiorPoint } from '../geo/geometry';
 import { Camera, type ViewRect } from './camera';
 import { buildingTopHeight, drawCity, entryScreen, liftPx, padTopPx } from './cityLayer';
 import type { Effects } from './effects';
 import { buildingAtScreen } from './picking';
 
+/** Flèches de sens de marche dessinées au plus par image. */
+const FLOW_MAX_ARROWS = 700;
 /** Portée du doigt (px CSS) pour désigner un bâtiment trop petit à l'écran. */
 const PICK_TOLERANCE_PX = 18;
-import { drawBaseGauge, drawCapsule, drawDroplet, drawEnemy, drawSlotMarker, drawTower, towerMuzzleHeight } from './sprites';
+import { drawEnemy } from './robots';
+import { drawBaseGauge, drawBolt, drawCapsule, drawSlotMarker } from './sprites';
 import { theme } from './theme';
+import { drawTower, towerMuzzleHeight, type TowerLook } from './towers';
 
 export interface RenderState {
   /** Emplacement dont le menu de construction est ouvert. */
@@ -21,6 +25,8 @@ export interface RenderState {
   selectedTowerId: number | null;
   /** Portée après la prochaine amélioration (cercle en pointillés), si le menu est ouvert. */
   nextRange: number | null;
+  /** Choix de la base : elle est montrée, les toits libres sont cachés. */
+  pickingBase?: boolean;
   /** Temps réel (s), pour les animations d'interface. */
   realTime: number;
 }
@@ -51,13 +57,15 @@ export class Renderer {
   private baseTop: { at: Vec2; height: number } = { at: { x: 0, y: 0 }, height: 0 };
   /** Caméra avec laquelle le calque du décor a été dessiné (pour l'agrandir pendant un geste). */
   private layerCamera = { scale: 1, offsetX: 0, offsetY: 0 };
-  /** Hauteur de la carte par rapport à la carte de référence (au moins 1). */
+  /** Taille de la carte par rapport à la carte de référence (au moins 1). */
   private mapSize = 1;
   private readonly markers = new SlotMarkers();
+  private readonly towerImages = new TowerImages();
   /** Dézoom animé en cours (la carte vient de s'agrandir). */
   private transition: { from: number; elapsed: number } | null = null;
   /** Le décor doit être redessiné net (après un zoom ou un déplacement). */
   private layerStale = false;
+  private readonly sample: PathSample = { x: 0, y: 0, dirX: 1, dirY: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = get2d(canvas);
@@ -83,7 +91,7 @@ export class Renderer {
     this.map = map;
     this.transition = null;
     // Grande carte : on peut zoomer davantage, pour retrouver la même taille de maisons.
-    this.mapSize = Math.max(1, (map.bounds.maxY - map.bounds.minY) / theme.camera.referenceHeight);
+    this.mapSize = Math.max(1, Math.sqrt(((map.bounds.maxX - map.bounds.minX) * (map.bounds.maxY - map.bounds.minY)) / theme.camera.referenceArea));
     this.camera.maxZoom = theme.camera.maxZoom * this.mapSize;
     // ... et les repères des toits libres s'espacent d'autant, pour rester lisibles à l'écran.
     const spacing = theme.slotMarker.spacing * this.mapSize;
@@ -251,13 +259,14 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     this.drawEntryPulses(game.map, time);
+    if (game.canCallNextWave() && game.enemies.length === 0) this.drawFlow(game, time);
     this.drawFields(game);
     effects.drawGround(ctx, cam);
     this.drawSelectedRange(game, state);
 
     const showAll = cam.zoom >= theme.slotMarker.allFromZoom * this.mapSize;
     this.markers.prepare(u, this.dpr);
-    for (const slot of game.map.slots) {
+    for (const slot of state.pickingBase ? [] : game.map.slots) {
       const selected = slot.id === state.selectedSlotId;
       if ((!selected && !showAll && !this.nearSlots.has(slot.id)) || game.towerAt(slot.id)) continue;
       const p = this.slotScreen(slot);
@@ -268,13 +277,15 @@ export class Renderer {
     const hint = state.hintSlotId == null ? undefined : game.map.slots.find((s) => s.id === state.hintSlotId);
     if (hint) this.drawHint(this.slotScreen(hint), time);
 
+    this.towerImages.nextFrame(game);
     const towers = [...game.towers].sort((a, b) => a.y - b.y);
     const towerTop = new Map<number, number>();
     for (const tower of towers) {
       const slot = game.slot(tower.slotId);
       const p = slot ? this.slotScreen(slot) : { x: cam.sx(tower.x), y: cam.sy(tower.y) };
       towerTop.set(tower.id, cam.sy(tower.y) - p.y + towerMuzzleHeight(tower.config.id) * u);
-      drawTower(ctx, p.x, p.y, u, {
+      if (p.x < -40 || p.y < -40 || p.x > this.width + 40 || p.y > this.height + 60) continue;
+      this.towerImages.draw(ctx, tower.id, p.x, p.y, u, this.dpr, {
         type: tower.config.id,
         angle: tower.angle,
         level: tower.level,
@@ -292,7 +303,14 @@ export class Renderer {
         phase: e.id * 1.37,
         time,
         hpRatio: e.hp / e.maxHp,
+        facing: e.dirX < -0.05 ? -1 : 1,
+        shield: e.maxShield > 0 ? e.shield / e.maxShield : 0,
+        boss: e.config.boss === true,
+        flying: e.config.flying === true,
+        hidden: e.config.stealth !== undefined && !e.revealed,
         slowed: e.slow > 0,
+        stunned: e.stunned > 0,
+        hacked: e.dot.left > 0,
       });
     }
 
@@ -300,7 +318,8 @@ export class Renderer {
     effects.draw(ctx, cam, u);
 
     const b = this.baseTop;
-    drawBaseGauge(ctx, cam.sx(b.at.x), cam.sy(b.at.y) - liftPx(cam, b.height) - 16 * u, u, game.baseHp, game.baseMaxHp, effects.baseShake);
+    if (state.pickingBase) this.drawHint({ x: cam.sx(b.at.x), y: cam.sy(b.at.y) - liftPx(cam, b.height) }, time);
+    else drawBaseGauge(ctx, cam.sx(b.at.x), cam.sy(b.at.y) - liftPx(cam, b.height) - 16 * u, u, game.baseHp, game.baseMaxHp, effects.baseShake);
   }
 
   /** Décor : tel quel, ou agrandi et décalé pendant un geste (redessiné net à la fin). */
@@ -320,7 +339,7 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /** Les entrées des virus pulsent pour rester repérables d'un coup d'œil. */
+  /** Les entrées des robots pulsent pour rester repérables d'un coup d'œil. */
   private drawEntryPulses(map: GameMap, time: number): void {
     const ctx = this.ctx;
     const u = this.unit;
@@ -335,6 +354,39 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Entre deux vagues : des flèches montrent par où les robots passeront, et dans quel sens. */
+  private drawFlow(game: Game, time: number): void {
+    const ctx = this.ctx;
+    const cam = this.camera;
+    const length = game.paths.reduce((sum, p) => sum + p.length, 0);
+    // Espacées d'environ 60 px à l'écran, sans dépasser un nombre raisonnable par image.
+    const step = Math.max(60 / cam.scale, length / FLOW_MAX_ARROWS);
+    const r = 3.4 * this.unit;
+    const seen = new Set<number>();
+    ctx.strokeStyle = theme.flow;
+    ctx.lineWidth = 2.2 * this.unit;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const path of game.paths) {
+      // Comptées depuis la base : les itinéraires qui se rejoignent gardent les mêmes flèches.
+      for (let left = step - ((time * 22) % step); left < path.length; left += step) {
+        path.sample(path.length - left, this.sample);
+        const x = cam.sx(this.sample.x);
+        const y = cam.sy(this.sample.y);
+        if (x < 0 || y < 0 || x > this.width || y > this.height) continue;
+        const cell = Math.round(x / 12) * 10_000 + Math.round(y / 12);
+        if (seen.has(cell)) continue;
+        seen.add(cell);
+        const { dirX, dirY } = this.sample;
+        ctx.moveTo(x - (dirX + dirY) * r, y - (dirY - dirX) * r);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x - (dirX - dirY) * r, y - (dirY + dirX) * r);
+      }
+    }
+    ctx.stroke();
   }
 
   /** Tutoriel : un anneau et une flèche montrent où toucher. */
@@ -359,7 +411,7 @@ export class Renderer {
     }
   }
 
-  /** Champs actifs des purificateurs, zones des relais. */
+  /** Champs actifs, zones des dispositifs d'aide. */
   private drawFields(game: Game): void {
     const ctx = this.ctx;
     for (const tower of game.towers) {
@@ -389,14 +441,14 @@ export class Renderer {
     if (p.splashRadius > 0) {
       // Capsule lancée en cloche, avec son ombre au sol.
       const z = startLift * (1 - k) + 4 * 34 * u * k * (1 - k) + 6 * u * (1 - k);
-      ctx.fillStyle = 'rgba(41, 64, 90, 0.2)';
+      ctx.fillStyle = 'rgba(4, 8, 22, 0.35)';
       ctx.beginPath();
       ctx.ellipse(x, y, 3.5 * u, 2.2 * u, 0, 0, Math.PI * 2);
       ctx.fill();
       drawCapsule(ctx, x, y - z, u, angle + k * 6);
     } else {
       const z = startLift * (1 - k) + 6 * u * k;
-      drawDroplet(ctx, x, y - z, 2.2 * u, angle);
+      drawBolt(ctx, x, y - z, 2.2 * u, angle, theme.towers[p.towerType]?.accent ?? theme.towerBody);
     }
   }
 
@@ -423,6 +475,50 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+}
+
+/**
+ * Dispositifs : chacun garde son image, refaite une image sur trois (à tour de
+ * rôle, soit 20 fois par seconde). Une quarantaine de dessins détaillés à chaque
+ * image coûterait trop cher.
+ */
+class TowerImages {
+  /** Emprise d'un dispositif autour de son support (px à u = 1). */
+  private static readonly HALF = 24;
+  private static readonly UP = 42;
+  private static readonly DOWN = 17;
+  private static readonly EVERY = 3;
+  private readonly images = new Map<number, { canvas: HTMLCanvasElement; key: string }>();
+  private frame = 0;
+  private game: Game | null = null;
+
+  nextFrame(game: Game): void {
+    this.frame++;
+    if (game !== this.game) this.images.clear();
+    this.game = game;
+    if (this.images.size > game.towers.length) for (const id of this.images.keys()) if (!game.getTower(id)) this.images.delete(id);
+  }
+
+  draw(ctx: CanvasRenderingContext2D, id: number, x: number, y: number, u: number, dpr: number, look: TowerLook): void {
+    const { HALF, UP, DOWN, EVERY } = TowerImages;
+    const key = `${u.toFixed(3)}|${dpr}|${look.level}`;
+    let image = this.images.get(id);
+    const stale = !image || image.key !== key || look.appear < 1 || (this.frame + id) % EVERY === 0;
+    if (!image) this.images.set(id, (image = { canvas: document.createElement('canvas'), key: '' }));
+    const { canvas } = image;
+    if (stale) {
+      if (image.key.split('|', 2).join() !== key.split('|', 2).join()) {
+        canvas.width = Math.ceil(HALF * 2 * u * dpr);
+        canvas.height = Math.ceil((UP + DOWN) * u * dpr);
+      }
+      const own = get2d(canvas);
+      own.setTransform(dpr, 0, 0, dpr, 0, 0);
+      own.clearRect(0, 0, canvas.width, canvas.height);
+      drawTower(own, HALF * u, UP * u, u, look);
+      image.key = key;
+    }
+    ctx.drawImage(canvas, x - HALF * u, y - UP * u, canvas.width / dpr, canvas.height / dpr);
   }
 }
 

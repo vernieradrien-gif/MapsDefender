@@ -10,7 +10,7 @@ export interface ViewRect {
 /**
  * Transformation monde (mètres) → écran (pixels CSS). Zoom 1 : la carte
  * entière tient dans la zone visible ; au-delà, on se déplace dans la carte
- * sans pouvoir s'en éloigner (une petite marge laisse voir les virus arriver).
+ * sans pouvoir s'en éloigner (une petite marge laisse voir les robots arriver).
  */
 export class Camera {
   scale = 1;
