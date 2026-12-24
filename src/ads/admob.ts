@@ -50,6 +50,9 @@ export function createAdMobService(): AdService {
         initializeForTesting: ids.testing,
         maxAdContentRating: mod.MaxAdContentRating.ParentalGuidance,
       });
+      // Après un rechargement de la page, la bannière native de l'ancienne page est
+      // toujours là, et cacherait les boutons du jeu : on repart sans bannière.
+      await mod.AdMob.removeBanner().catch(() => {});
       return mod;
     })().catch((error: unknown) => {
       ready = null;
