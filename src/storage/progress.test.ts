@@ -99,13 +99,27 @@ describe('rythme des interstitiels', () => {
   const today = dayOf(now);
 
   it('jamais après la première partie du jour', () => {
-    expect(canShowInterstitial({ lastInterstitialAt: 0, day: today, gamesToday: 1 }, now, 180)).toBe(false);
-    expect(canShowInterstitial({ lastInterstitialAt: 0, day: '2026-10-24', gamesToday: 5 }, now, 180)).toBe(false);
+    expect(canShowInterstitial({ lastInterstitialAt: 0, day: today, gamesToday: 1, gamesSinceAd: 5 }, now, 5, 180)).toBe(false);
+    expect(canShowInterstitial({ lastInterstitialAt: 0, day: '2026-10-24', gamesToday: 5, gamesSinceAd: 5 }, now, 5, 180)).toBe(false);
+  });
+
+  it('une publicité toutes les 5 parties terminées', () => {
+    let p = defaultProgress();
+    const shown = () => canShowInterstitial(p.ads, now, 5, 180);
+    for (let game = 1; game <= 4; game++) {
+      p = recordGame(p, 'villagexpo', 3, 100, today);
+      expect(shown()).toBe(false);
+    }
+    // « Continuer » après une défaite : la même partie ne compte pas deux fois.
+    p = recordGame(p, 'villagexpo', 4, 200, today, false);
+    expect(shown()).toBe(false);
+    p = recordGame(p, 'villagexpo', 3, 100, today);
+    expect(shown()).toBe(true);
   });
 
   it('au plus toutes les 3 minutes', () => {
-    expect(canShowInterstitial({ lastInterstitialAt: now - 60_000, day: today, gamesToday: 3 }, now, 180)).toBe(false);
-    expect(canShowInterstitial({ lastInterstitialAt: now - 181_000, day: today, gamesToday: 3 }, now, 180)).toBe(true);
+    expect(canShowInterstitial({ lastInterstitialAt: now - 60_000, day: today, gamesToday: 3, gamesSinceAd: 5 }, now, 5, 180)).toBe(false);
+    expect(canShowInterstitial({ lastInterstitialAt: now - 181_000, day: today, gamesToday: 3, gamesSinceAd: 5 }, now, 5, 180)).toBe(true);
   });
 
   it('date locale au format AAAA-MM-JJ', () => {

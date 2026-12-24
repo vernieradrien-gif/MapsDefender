@@ -71,7 +71,7 @@ export interface Progress {
    * Rythme des interstitiels (dernier affiché en ms, parties du jour) et
    * gemmes offertes contre une pub sur l'accueil (jour et nombre de fois).
    */
-  ads: { lastInterstitialAt: number; day: string; gamesToday: number; dailyDay: string; dailyCount: number };
+  ads: { lastInterstitialAt: number; day: string; gamesToday: number; gamesSinceAd: number; dailyDay: string; dailyCount: number };
 }
 
 export interface SavedGame {
@@ -98,7 +98,7 @@ export function defaultProgress(): Progress {
     careers: [],
     robots: {},
     settings: { difficulty: 'normal', speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, storySeen: false, tutorialDone: false },
-    ads: { lastInterstitialAt: 0, day: '', gamesToday: 0, dailyDay: '', dailyCount: 0 },
+    ads: { lastInterstitialAt: 0, day: '', gamesToday: 0, gamesSinceAd: 0, dailyDay: '', dailyCount: 0 },
   };
 }
 
@@ -153,6 +153,7 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
     p.ads.lastInterstitialAt = num(raw.ads.lastInterstitialAt, 0);
     p.ads.day = str(raw.ads.day, '');
     p.ads.gamesToday = Math.max(0, num(raw.ads.gamesToday, 0));
+    p.ads.gamesSinceAd = Math.max(0, num(raw.ads.gamesSinceAd, 0));
     p.ads.dailyDay = str(raw.ads.dailyDay, '');
     p.ads.dailyCount = Math.max(0, num(raw.ads.dailyCount, 0));
   }
@@ -247,7 +248,7 @@ export function saveProgress(p: Progress): void {
  * seuls les records sont mis à jour. `mapId` null : étape de carrière, sans record de lieu.
  */
 export function recordGame(p: Progress, mapId: string | null, wave: number, score: number, day: string, countPlay = true): Progress {
-  const ads = countPlay ? { ...p.ads, day, gamesToday: p.ads.day === day ? p.ads.gamesToday + 1 : 1 } : p.ads;
+  const ads = countPlay ? { ...p.ads, day, gamesToday: p.ads.day === day ? p.ads.gamesToday + 1 : 1, gamesSinceAd: p.ads.gamesSinceAd + 1 } : p.ads;
   if (mapId === null) return { ...p, ads };
   const old = p.records[mapId] ?? { bestWave: 0, bestScore: 0, plays: 0, lastPlayed: '', stars: {} };
   return {

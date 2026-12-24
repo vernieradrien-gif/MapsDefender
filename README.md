@@ -28,7 +28,7 @@ Lien direct, sans compte GitHub : sur le téléphone, toucher le lien, ouvrir `s
 
 L'APK reste aussi dans l'onglet **Actions** → workflow **APK Android** → artefact **streetdefense-debug-apk** (zip, connexion à GitHub nécessaire).
 
-L'appli affiche les vraies publicités AdMob **de test** de Google (bannière « Test Ad », vidéo récompensée, interstitiel) et, dans l'Union européenne, le formulaire de consentement au premier lancement.
+L'appli affiche les vraies publicités AdMob **de test** de Google (vidéo récompensée, interstitiel) et, dans l'Union européenne, le formulaire de consentement au premier lancement.
 
 ## Comment jouer
 
@@ -121,9 +121,15 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 
 Choix faits sans validation explicite, à revoir si besoin.
 
+### Publicités : plus de bannière (décembre 2026)
+
+- **Bannière supprimée** à la demande du joueur, trop intrusive. Il reste les vidéos récompensées, toujours au choix du joueur, et un interstitiel occasionnel. Cela remplace les règles des versions précédentes.
+- **Interstitiel toutes les 5 parties terminées** (`ads.interstitialEveryGames`), en quittant l'écran de fin, y compris par « Rejouer » ou l'étape suivante d'une carrière (avant, seulement au retour à l'accueil). Les anciennes limites restent : au moins 3 minutes d'écart, jamais à la première partie du jour ni après une partie où une vidéo a été regardée ; dans ces cas, il est reporté à la partie suivante.
+- Il est chargé pendant la partie qui le précède. S'il n'est pas prêt 5 s après l'appui, le joueur passe à la suite et la publicité servira à la partie suivante.
+
 ### Chasse aux bugs sur un vrai téléphone (décembre 2026)
 
-- **Carte du monde** : la bannière de l'accueil cachait « Approcher » et « Jouer ici ». Elle est retirée sur cet écran, qu'on déplace au doigt, et revient au choix du lieu.
+- **Carte du monde** : la bannière de l'accueil cachait « Approcher » et « Jouer ici » : réglé par sa suppression.
 - **Lecteurs d'écran** : les bulles (succès, nouveau robot, messages) restaient lisibles après avoir disparu. Corrigé.
 - **Vérifié** (Xiaomi, Android 12) : recherche d'adresse, choix de la base, tutoriel, carrière de 6 étapes à Gordes (victoires forcées), réseau coupé simulé puis rétabli, reprise après avoir quitté puis fermé le jeu. Fluidité : 91 images/s à Paris (rue Mouffetard, 500 m), 52 avec 167 dispositifs, 48 à la dernière étape de carrière.
 - **Pas vérifié** : la vidéo récompensée (le réseau de l'essai bloque les serveurs de publicité ; le jeu affiche bien « Pas de publicité disponible »), et « Ma position ».

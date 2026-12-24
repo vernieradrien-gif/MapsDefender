@@ -279,6 +279,7 @@
     "repairMax": 2,
     "dailyGems": 5,
     "dailyGemsMax": 3,
+    "interstitialEveryGames": 5,
     "interstitialMinSeconds": 180,
     "fakeAdSeconds": 3
   },

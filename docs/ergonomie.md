@@ -26,8 +26,7 @@ le test fermé du Play Store (12 personnes, 14 jours) est le bon moment pour ça
 | Continuer | Après une défaite, 1 fois par partie | Base à 10 PV |
 | Doubler les gemmes | Fin de partie, 1 fois | ×2 |
 | Gemmes du jour | Accueil, 3 fois par jour | +5 gemmes |
-| Interstitiel | Retour à l'accueil, au plus toutes les 3 minutes | — |
-| Bannière | Accueil seulement | — |
+| Interstitiel | En quittant l'écran de fin, toutes les 5 parties | — |
 
 **Jamais de publicité pendant une vague.**
 

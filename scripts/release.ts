@@ -17,7 +17,7 @@ import { adUnitIds, releaseIdProblems } from '../src/ads/ids';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const testAds = process.argv.includes('--test');
 const windows = process.platform === 'win32';
-const AD_VARIABLES = ['VITE_ADMOB_BANNER', 'VITE_ADMOB_INTERSTITIAL', 'VITE_ADMOB_REWARDED', 'ADMOB_APP_ID'];
+const AD_VARIABLES = ['VITE_ADMOB_INTERSTITIAL', 'VITE_ADMOB_REWARDED', 'ADMOB_APP_ID'];
 
 function readPairs(path: string): Record<string, string | undefined> {
   return existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {};

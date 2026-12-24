@@ -416,6 +416,8 @@ export interface AdsConfig {
   /** Gemmes offertes contre une pub sur l'accueil, et nombre de fois par jour. */
   dailyGems: number;
   dailyGemsMax: number;
+  /** Parties terminées entre deux interstitiels. */
+  interstitialEveryGames: number;
   /** Écart minimal entre deux interstitiels (s). */
   interstitialMinSeconds: number;
   /** Durée de la fausse publicité sur le web (s). */
@@ -696,6 +698,7 @@ export function validateConfig(config: GameConfig): string[] {
   if (a.continueHp > config.base.hp) errors.push('ads.continueHp doit être <= base.hp');
   positive(a.gemsMultiplier, 'ads.gemsMultiplier');
   positive(a.boostMultiplier, 'ads.boostMultiplier');
+  positive(a.interstitialEveryGames, 'ads.interstitialEveryGames');
   nonNegative(a.interstitialMinSeconds, 'ads.interstitialMinSeconds');
   return errors;
 }

@@ -26,8 +26,6 @@
   --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
-  /* Hauteur de la bannière publicitaire de l'accueil (posée par src/ads/admob.ts). */
-  --ad-height: 0px;
   --font: 'Fredoka Variable', 'Fredoka', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: dark;
 }
@@ -1353,10 +1351,6 @@ body {
 .app.tutoring .hud-left,
 .app.at-home .zoom-controls {
   visibility: hidden;
-}
-
-.overlay-home {
-  padding-bottom: calc(max(16px, var(--safe-bottom)) + var(--ad-height));
 }
 
 .panel:focus {

@@ -256,6 +256,7 @@ Effets des publicités récompensées et rythme des interstitiels. Jamais de pub
 | `continueHp` | « Continuer » après une défaite (une fois par partie) : PV rendus à la base (10), sans dépasser `base.hp`. |
 | `gemsMultiplier` | « Doubler » en fin de partie : multiplicateur des gemmes gagnées (2). |
 | `boostMultiplier` | Boost proposé entre deux vagues : multiplicateur des crédits gagnés pendant la vague suivante (2). |
+| `interstitialEveryGames` | Parties terminées entre deux interstitiels (5). |
 | `interstitialMinSeconds` | Délai minimal entre deux interstitiels (180 s). Jamais après la première partie du jour. |
 | `supplyBase`, `supplyPerWave`, `supplyEvery` | Ravitaillement : `supplyBase + supplyPerWave × vagues lancées` crédits (60 + 12 × n), disponible à nouveau `supplyEvery` vagues plus tard (5). |
 | `repairHp`, `repairMax` | Réparation : PV rendus à la base (5), au plus `repairMax` fois par partie (2). |
