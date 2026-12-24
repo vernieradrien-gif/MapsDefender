@@ -20,7 +20,7 @@ le test fermé du Play Store (12 personnes, 14 jours) est le bon moment pour ça
 
 | Publicité | Quand | Récompense |
 |---|---|---|
-| Bonus : crédits doublés | Entre deux vagues | ×2 sur les virus de la vague suivante |
+| Bonus : crédits doublés | Entre deux vagues | ×2 sur les robots de la vague suivante |
 | Bonus : ravitaillement | Entre deux vagues, toutes les 5 vagues | 60 + 12 crédits par vague déjà lancée |
 | Bonus : réparation | Entre deux vagues, 2 fois par partie | +5 PV pour la base |
 | Continuer | Après une défaite, 1 fois par partie | Base à 10 PV |

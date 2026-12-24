@@ -1,12 +1,12 @@
 # StreetDefense
 
 Tower defense mobile (portrait, une main) joué dans les rues d'un vrai quartier, avec les données OpenStreetMap.
-Des **virus** stylisés entrent dans le quartier par toutes les rues qui y mènent ; tu les neutralises avec des **dispositifs sanitaires** installés sur les toits, pour protéger le **bâtiment central**.
+**Argos**, l'intelligence artificielle qui gérait la ville, s'est retournée contre elle : ses **robots** entrent dans le quartier par toutes les rues qui y mènent. Tu les neutralises avec des **dispositifs** installés sur les toits, pour protéger le **centre de contrôle**.
 Cahier des charges complet : [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md).
 
-**État : version 1.1.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). Mode Carrière, trois difficultés, mode sans fin, 36 succès, tutoriel, bonus contre publicité facultative, sons et vibrations.
+**État : version 1.2.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). Mode Carrière, trois difficultés, mode sans fin, 39 succès, bestiaire, tutoriel, bonus contre publicité facultative, sons et vibrations.
 
- On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). Six dispositifs, cinq virus, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
+ On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). 16 dispositifs (2 au départ, 14 à débloquer), 25 robots dont 4 boss, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
 
 Données cartographiques **© OpenStreetMap contributors**, sous licence [ODbL](https://www.openstreetmap.org/copyright).
 
@@ -33,30 +33,26 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 ## Comment jouer
 
 - **Accueil** : touche une des cartes récentes (avec ton record), puis **Jouer**. Si une partie est en cours, **Reprendre la partie** la relance à la dernière vague terminée.
-- **Choisir un lieu** : tape une adresse, une rue ou un lieu, touche **Chercher**, puis le bon résultat ; ou touche **Ma position**. Choisis le rayon du quartier (300, 400 ou 500 m). Le jeu télécharge les rues et les bâtiments, construit la carte, puis montre l'**aperçu du tracé** (rues, itinéraires des virus, entrées, base) : touche **Jouer ici**. Les cartes créées restent sur l'appareil et se rouvrent sans réseau. **Quartier imaginaire** crée un quartier inventé, même hors connexion.
+- **Choisir un lieu** : tape une adresse, une rue ou un lieu, touche **Chercher**, puis le bon résultat ; ou touche **Ma position**. Choisis le rayon du quartier (300, 400 ou 500 m). Le jeu télécharge les rues et les bâtiments, construit la carte, puis montre l'**aperçu du tracé** (rues, itinéraires des robots, entrées, base) : touche **Jouer ici**. Les cartes créées restent sur l'appareil et se rouvrent sans réseau. **Quartier imaginaire** crée un quartier inventé, même hors connexion.
 - Avec une adresse précise (avec un numéro connu d'OpenStreetMap), la base est le bâtiment à cette adresse ; sinon, le bâtiment le plus imposant du quartier. Sur l'aperçu, **Choisir la base** affiche la carte en plein écran : zoome et touche ta maison, la carte est refaite autour d'elle.
 - À la première partie, un **tutoriel** te guide en trois gestes. Ensuite, tu as 10 s de préparation avant la vague 1.
 - **Zoom** : pince avec deux doigts, ou utilise les boutons **+ / −** en bas à droite ; fais glisser un doigt pour déplacer la carte.
-- Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un menu propose les dispositifs débloqués. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
-- **Déplacer la base** : avant la première vague (bouton en bas à gauche), depuis la pause (la partie recommence) ou depuis l'aperçu d'un lieu, la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les virus prennent alors de nouveaux chemins.
-  - **Pulvérisateur** (50) : tire vite, petits dégâts, une cible.
-  - **Diffuseur** (100) : lance une capsule qui éclate en nuage désinfectant (dégâts de zone), lent.
-  - **Laser UV** (150) : longue portée, gros dégâts, très lent (rayon instantané).
-  - **Purificateur** (75) : champ qui ralentit de 40 % les virus à portée (sans dégâts).
-  - **Ioniseur** (125) : décharge qui saute de virus en virus (jusqu'à 4 touchés).
-  - **Relais** (110) : n'attaque pas ; +25 % de dégâts pour les dispositifs voisins.
+- Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un panneau montre les dispositifs débloqués, avec leur image, leur rôle et leur prix. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
+- **Prochaine vague** : au-dessus du bouton de vague, les robots qui arrivent et leur nombre ; un boss est annoncé en rouge. Entre deux vagues, des flèches rouges montrent les trajets.
+- **Dispositifs** : Impulseur (50) et Mortier (100) au départ. À débloquer en atteignant une vague : Cryo-champ (5), Intercepteur (7), Laser (10), Lance-filet (13), Perceur (17) ; avec des étoiles : Arc électrique (4), Radar (7), Relais (10), Liaison satellite (15) ; autrement : Pirate (800 robots), Onde EMP (2 boss), Prisme (1 victoire), Recycleur et Repousseur (2 et 4 étapes de carrière).
+- **Bestiaire** (accueil) : les 25 robots (silhouette tant qu'on ne les a pas rencontrés) avec leurs caractéristiques, leurs particularités et les dispositifs efficaces, et les 16 dispositifs avec ce qu'il reste à faire pour les obtenir.
+- **Déplacer la base** : avant la première vague (bouton en bas à gauche), depuis la pause (la partie recommence) ou depuis l'aperçu d'un lieu, la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les robots prennent alors de nouveaux chemins.
 - Plus le toit est **haut**, plus la portée est grande (+1,2 % par mètre, jusqu'à +25 %) ; un socle ne donne aucun bonus.
 - Touche un dispositif posé : sa **portée** s'affiche (et, en pointillés, celle du niveau suivant), avec deux boutons : **Améliorer** (3 niveaux) et **Vendre** (70 % de ce qu'il t'a coûté).
-- Les virus arrivent **de l'extérieur de la carte**, par toutes les rues qui entrent dans le quartier (un **cercle rouge** marque chaque entrée), et empruntent toutes les rues jusqu'à la **base** (toit bleu-vert à croix blanche, avec sa jauge de PV). Chaque virus qui l'atteint lui retire des PV (1 à 5 selon le virus). La base a 20 PV.
-- Les virus : **Virus** (rouge), **Variant** (orange, rapide), **Amas** (violet, résistant), **Blindé** (gris-bleu, lent, gros dégâts à la base) et, toutes les 10 vagues, le **Méga-virus**, qui se divise en 3 Amas quand on le neutralise.
-- Chaque virus neutralisé rapporte des crédits ; chaque vague terminée rapporte un bonus de 10 + 2 × numéro de vague.
+- Les robots arrivent **de l'extérieur de la carte**, par toutes les rues qui entrent dans le quartier (un **cercle rouge** marque chaque entrée), et empruntent toutes les rues jusqu'à la **base** (toit bleu-vert à bouclier blanc, avec sa jauge de PV). Chaque robot qui l'atteint lui retire des PV (selon le robot). La base a 20 PV.
+- Les robots : 21 modèles ordinaires qui apparaissent au fil des vagues (volants, blindés, à bouclier, furtifs, réparateurs, fabricants…) et 4 boss : Colosse (vague 10), Reine (vague 20), Argos (vague 30) et Tempête (mode Carrière). Une fiche s'affiche à chaque nouveau robot.
+- Chaque robot neutralisé rapporte des crédits ; chaque vague terminée rapporte un bonus de 10 + 2 × numéro de vague.
 - **Toutes les 5 vagues**, une pause : la vague suivante attend que le quartier soit vide, puis 15 s.
-- **Bonus** (bouton visible quand aucun virus n'est en jeu) : contre une publicité facultative, crédits ×2 pour la vague suivante, ravitaillement en crédits, ou réparation de la base. Le jeu attend pendant ton choix.
+- **Bonus** (bouton visible quand aucun robot n'est en jeu) : contre une publicité facultative, crédits ×2 pour la vague suivante, ravitaillement en crédits, ou réparation de la base. Le jeu attend pendant ton choix.
 - **Difficulté** (accueil) : Normal, Difficile, Expert. La suivante s'ouvre en gagnant sur la même carte. Chaque difficulté a 3 étoiles (vagues 10, 20 et 30) et rapporte plus de gemmes.
-- **Dispositifs à débloquer** : Pulvérisateur et Diffuseur au départ, puis Purificateur (vague 5), Laser UV (vague 10), Ioniseur (5 étoiles) et Relais (12 étoiles). La liste est dans Améliorations.
 - **Sans fin** : après la victoire, « Continuer sans fin » pour battre ton record.
 - **Carrière** (accueil) : choisis une adresse ; la carte montre d'abord 200 m autour, puis s'agrandit à chaque étape réussie, jusqu'à 1 000 m. Dispositifs et crédits suivent d'une étape à l'autre.
-- **Succès** (accueil) : 36 objectifs avec leur progression ; chacun rapporte des gemmes. **Gemmes du jour** : jusqu'à 3 vidéos facultatives par jour.
+- **Succès** (accueil) : 39 objectifs avec leur progression ; chacun rapporte des gemmes. **Gemmes du jour** : jusqu'à 3 vidéos facultatives par jour.
 - **Vague suivante** lance la prochaine vague sans attendre ; **x1 / x2 / x3** change la vitesse ; **⏸** met en pause (et permet de revenir à l'accueil, la partie est gardée).
 - Victoire après la vague 30, défaite si la base n'a plus de PV. En cas de défaite, **Continuer** (une fois par partie, contre une publicité) remet la base à 10 PV.
 - En fin de partie, tu gagnes des **gemmes** selon ton score (**Doubler** contre une publicité). Elles s'échangent sur l'écran **Améliorations** contre des bonus permanents.
@@ -102,7 +98,7 @@ src/
   geo/      graphe des rues et itinéraires, OSM (projection, simplification, bâtiments), assemblage de carte,
             client Nominatim / Overpass (osmClient, http), génération d'une carte depuis un lieu (placeMap,
             places, mapWorker), carte réelle (maps/villagexpo.json), démonstration, quartiers types
-  render/   Canvas 2D pseudo-3D : caméra (zoom), ville, virus, dispositifs, effets
+  render/   Canvas 2D pseudo-3D : caméra (zoom), ville, robots, dispositifs, effets
   ui/       HUD, gestes (pincer, glisser), menus radiaux, écrans d'accueil, améliorations, paramètres, fin de partie
   ads/      interface des publicités : AdMob (Android, identifiants de test) ou fausse publicité (web), règles de rythme
   audio/    sons synthétisés et vibrations
@@ -121,6 +117,18 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 ## Décisions prises
 
 Choix faits sans validation explicite, à revoir si besoin.
+
+### Version 1.2.0 : robots, bestiaire et cartes larges (décembre 2026)
+
+- **Thème** : à la demande du joueur, les virus deviennent des **robots de service pilotés par une IA, Argos**. Cela remplace le thème sanitaire du cahier des charges (§ 1, § 5) et de `CLAUDE.md`, mis à jour sur ces seules lignes. Le ton reste non violent : on « neutralise » des machines, sans arme réaliste ni humain. L'histoire tient en trois phrases avant la première partie et se relit dans l'aide.
+- **Agrandissement sur les côtés** : la carte était toujours verticale (500 × 900 m). Elle prend maintenant la forme de l'écran quand il est large (tablette couchée, ordinateur), **à surface égale** : même poids de données, même difficulté. Mesuré à 1600 × 900 : 497 × 226 m, puis 746 × 339, puis 1119 × 509. Une carrière commencée avec d'anciennes cartes verticales est refaite à la bonne forme quand on la rouvre en ligne sur un écran large. **Villagexpo et la carte de démonstration, fournies avec le jeu, restent verticales.**
+- **25 robots, 16 dispositifs** : chaque capacité est un champ de `balance.json`, sans code propre à un robot. Les anciens identifiants sont traduits à la lecture (`src/game/legacy.ts`) : progression, parties en cours et codes exportés sont gardés. Les identifiants des succès (`virus-50`…) ne changent pas.
+- **Quatre types de robots au plus par vague** (tirés selon la graine), pour que chaque vague reste lisible et que l'aperçu tienne sur une ligne.
+- **Déblocages** : ils ne se perdent jamais et ne s'achètent pas. Les conditions varient (vagues, étoiles, boss, carrière) pour donner envie d'essayer chaque mode. Rien n'est lié aux publicités.
+- **Clarté** : le menu en cercle, illisible au-delà de six choix, devient un panneau en bas de l'écran ; il passe en haut s'il cache l'emplacement touché. La liste des dispositifs à débloquer quitte Améliorations pour le Bestiaire. Le bouton Jouer indique la carte et la difficulté.
+- **Équilibrage** : PV ×1,13 par vague (×1,135 avant), car les capacités rendent les robots plus coriaces. Sur les 20 cartes types, 3 parties par carte : joueur moyen vague 15,1 (cible 12 à 15), bon joueur 26,4 (7 % de victoires, 15 % avant). La carte compte beaucoup : de 8 à 27 pour le joueur moyen.
+- **Carrière** : PV ×1,09 par vague (×1,11 avant). Un bon joueur qui a tous les dispositifs finit les 6 étapes ; avec ceux des dix premières vagues seulement, il bute sur la dernière ; un joueur moyen sans amélioration atteint l'étape 4.
+- **Fluidité** : 178 robots à l'écran, 60 images/s et 10 ms par image dans Chromium sur PC. **Pas encore mesuré sur un vrai téléphone.**
 
 ### Version 1.1.0 : progression et mode Carrière (décembre 2026)
 

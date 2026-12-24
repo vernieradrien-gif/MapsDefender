@@ -27,6 +27,7 @@ Tower defense mobile Android où le joueur saisit une adresse (ou utilise sa pos
 - **Cible** : Android (Capacitor) + version web PWA. Français d'abord, textes externalisés (i18n).
 - **Sessions** de 3 à 8 minutes, une main, portrait.
 - **Chaque lieu = carte unique et rejouable** (même adresse = même carte, graine déterministe).
+- **Thème depuis la version 1.2** (demande de décembre 2026) : les virus sont remplacés par des **robots pilotés par une IA, Argos** ; 25 robots, 16 dispositifs, bestiaire. Là où ce document parle de virus et de dispositifs sanitaires, lire robots et dispositifs ; les tableaux du § 5 décrivent la première version, `src/config/balance.json` fait foi.
 - **Ton sérieux et non violent** : des **virus** stylisés veulent pénétrer dans le quartier ; le joueur les neutralise avec des **dispositifs sanitaires** (pulvérisateur, diffuseur, laser UV, purificateur). Aucun gore, pas d'armes réalistes, ni humains ni véhicules comme ennemis.
 - **Style visuel** : ville miniature vue de dessus en pseudo-3D (rues, maisons, parcs, arbres), belle et moderne.
 - **Revenu** : pubs récompensées et interstitiels entre deux parties.

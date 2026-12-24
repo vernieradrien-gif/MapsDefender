@@ -3,24 +3,47 @@
     "width": 412,
     "height": 839
   },
-  "boss": {
-    "wave": 11,
-    "baseHp": 20
+  "performance": {
+    "enemies": 178,
+    "fps": 60.3,
+    "renderMs": 10.17
   },
   "defeat": {
     "phase": "defeat",
     "wave": 5
   },
+  "boss": {
+    "wave": 10,
+    "baseHp": 20
+  },
+  "wide": [
+    "497 × 226",
+    "746 × 339",
+    "1119 × 509"
+  ],
+  "bonus": {
+    "before": {
+      "money": 150,
+      "countdown": 12.93333333333323
+    },
+    "after": {
+      "money": 270,
+      "countdown": 12.899999999999896
+    }
+  },
   "victory": {
     "phase": "victory",
     "wave": 30,
-    "baseHp": 15
+    "baseHp": 3
   },
-  "performance": {
-    "enemies": 176,
-    "fps": 57.1,
-    "renderMs": 18.11
+  "place": "10 entrées · 23 itinéraires de 775 m en moyenne · 405 emplacements",
+  "career": {
+    "1": 4.26,
+    "2": 6.99,
+    "3": 7.5,
+    "4": 6.64,
+    "5": 8.76,
+    "6": 12.42
   },
-  "place": "20 entrées · 52 itinéraires de 727 m en moyenne · 758 emplacements",
   "pageErrors": []
 }

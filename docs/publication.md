@@ -95,7 +95,7 @@ Pour refaire les images : `npm run store-assets` et `npm run captures-store`.
 | Annonces | **Oui**, l'application contient des annonces. |
 | Identifiant publicitaire | **Oui**, pour la publicité (AdMob). |
 | Public cible | **13 ans et plus** seulement. Cocher moins de 13 ans impose les règles « Familles », que cette configuration publicitaire ne respecte pas. |
-| Classification du contenu | Jeu. Pas de sang, de violence réaliste, de peur, de sexe, de drogue, de jeu d'argent, de discussion entre joueurs. Les virus sont des boules colorées. Partage de la position avec d'autres joueurs : non. |
+| Classification du contenu | Jeu. Pas de sang, de violence réaliste, de peur, de sexe, de drogue, de jeu d'argent, de discussion entre joueurs. Les adversaires sont des robots de dessin animé qui s'éteignent. Partage de la position avec d'autres joueurs : non. |
 | Application de santé, d'actualités, financière, gouvernementale | Non à tout. |
 | Autorisation de position | Seulement quand le joueur touche « Ma position », jamais en arrière-plan. |
 
