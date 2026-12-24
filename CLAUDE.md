@@ -6,13 +6,13 @@ Tower defense mobile (portrait, une main) joué sur le réseau routier réel aut
 ## Contraintes non négociables
 
 - Coût d'infrastructure 0 € : aucun backend, aucune base de données, hébergement statique (GitHub Pages).
-- Cartographie : OpenStreetMap uniquement (Nominatim, Overpass). **Jamais Google Maps.** Pas de tuiles.
+- Cartographie : OpenStreetMap uniquement (Nominatim, Overpass). **Jamais Google Maps.** Pas de tuiles. Seule exception : les contours de pays de la carte du monde (Natural Earth, domaine public).
 - Cible : web (PWA) puis Android via Capacitor. Portrait, tactile, zones touchables ≥ 48 dp, 60 images/s.
 - Publicités : identifiants de **test** AdMob uniquement, jamais de pub pendant une vague.
 - Français d'abord ; **aucun texte affiché en dur** dans le code : tout passe par `src/i18n`.
 - **Ton sérieux et non violent** : des robots de service pilotés par une IA, Argos (aucun gore), contre des dispositifs installés sur les toits ; pas d'armes réalistes, pas d'humains ni de véhicules comme ennemis. La base est un bâtiment.
 - **Toutes les rues sont empruntées** : les robots entrent par toutes les rues qui mènent au quartier ; les itinéraires couvrent tout le réseau.
-- **Style visuel** : ville miniature vue de dessus en pseudo-3D (rues, maisons, parcs), colorée, douce et moderne. Tourelles sur les toits (bonus de portée selon la hauteur), ou sur des socles si la carte manque de bâtiments.
+- **Style visuel** : ville miniature vue de dessus en pseudo-3D (rues, maisons, parcs), colorée et moderne, au crépuscule (cyan = joueur, rouge = Argos), menus sombres. Tourelles sur les toits (bonus de portée selon la hauteur), ou sur des socles si la carte manque de bâtiments.
 
 ## Règles de code
 
@@ -30,7 +30,7 @@ Tower defense mobile (portrait, une main) joué sur le réseau routier réel aut
 src/
   game/     simulation pure (Game, vagues, économie, tourelles, ciblage, boucle à pas fixe, joueurs automatiques)
   geo/      cartes : graphe des rues, Dijkstra, itinéraires, OSM (projection, simplification, bâtiments),
-            assemblage, carte réelle (maps/), carte de démonstration, générateur de quartiers types
+            assemblage, carte réelle (maps/), carte du monde (world/), carte de démonstration, générateur de quartiers types
   render/   dessin Canvas 2D pseudo-3D (caméra, ville, personnages, effets)
   ui/       HUD, menu radial, écrans (DOM par-dessus le canvas)
   ads/      interface showRewarded/showInterstitial (factice sur le web)
@@ -57,6 +57,7 @@ npm run dev      # serveur de développement
 npm test         # tests unitaires (Vitest)
 npm run build    # vérification TypeScript (code + scripts) + build de production dans dist/
 npm run import-map  # réimporte la carte réelle (--offline : rejoue scripts/.cache)
+npm run import-world  # carte du monde (Natural Earth + villes OSM ; --offline rejoue scripts/.cache/world)
 npm run simulate    # équilibrage : parties automatiques sur 20 quartiers types
 npm run captures    # captures Playwright (Pixel 7) dans docs/captures/
 npm run release     # AAB signé pour le Play Store (clé et vrais identifiants AdMob locaux, voir docs/publication.md)

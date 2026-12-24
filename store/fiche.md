@@ -12,7 +12,7 @@ Défends ton vrai quartier contre les robots d'une IA, sur tes propres rues.
 
 Et si le terrain de jeu était ta propre rue ?
 
-StreetDefense est un jeu de stratégie qui se joue sur de vraies cartes. Tape une adresse ou utilise ta position : les rues et les bâtiments du quartier deviennent une ville miniature à défendre. Argos, l'intelligence artificielle qui gérait la ville, s'est retournée contre elle : ses robots arrivent par toutes les rues. Installe tes dispositifs sur les toits et protège le centre de contrôle pendant 30 vagues.
+StreetDefense est un jeu de stratégie qui se joue sur de vraies cartes. Touche un point de la carte du monde, tape une adresse ou utilise ta position : les rues et les bâtiments du quartier deviennent une ville miniature à défendre. Argos, l'intelligence artificielle qui gérait la ville, s'est retournée contre elle : ses robots arrivent par toutes les rues. Installe tes dispositifs sur les toits et protège le centre de contrôle pendant 30 vagues.
 
 TON QUARTIER, TA CARTE
 • Joue chez toi, dans ta ville d'enfance ou au bout du monde.
@@ -48,4 +48,4 @@ Données cartographiques © OpenStreetMap contributors, licence ODbL.
 
 ## Notes de la version 1.2.0 (500 caractères au plus)
 
-Argos, une IA, a pris la ville ! 25 robots à affronter, 16 dispositifs, un bestiaire, les vagues annoncées à l'avance et des cartes qui remplissent aussi les écrans larges. Ta progression est gardée. Merci pour tes retours !
+Argos, une IA, a pris la ville ! 25 robots à affronter, 16 dispositifs futuristes et un bestiaire. Choisis où jouer sur la carte du monde, puis le bâtiment à protéger au début de chaque partie. Nouvelle ambiance au crépuscule, vagues annoncées à l'avance, cartes adaptées aux écrans larges. Ta progression est gardée. Merci pour tes retours !

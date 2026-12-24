@@ -6,7 +6,7 @@ Cahier des charges complet : [`docs/cahier-des-charges.md`](docs/cahier-des-char
 
 **État : version 1.2.0, prête pour les tests du Play Store** ([mode d'emploi de la publication](docs/publication.md), [revue d'ergonomie](docs/ergonomie.md)). Mode Carrière, trois difficultés, mode sans fin, 39 succès, bestiaire, tutoriel, bonus contre publicité facultative, sons et vibrations.
 
- On joue où l'on veut : une adresse, un lieu ou sa position donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). 16 dispositifs (2 au départ, 14 à débloquer), 25 robots dont 4 boss, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
+ On joue où l'on veut : une adresse, un lieu, sa position ou un point de la **carte du monde** donne une carte construite à partir des vraies rues d'OpenStreetMap (Villagexpo, à Saint-Michel-sur-Orge, reste fournie avec le jeu). 16 dispositifs (2 au départ, 14 à débloquer), 25 robots dont 4 boss, améliorations, revente, boss ; gemmes et améliorations permanentes, sauvegarde, publicités de **test**, application Android.
 
 Données cartographiques **© OpenStreetMap contributors**, sous licence [ODbL](https://www.openstreetmap.org/copyright).
 
@@ -34,14 +34,16 @@ L'appli affiche les vraies publicités AdMob **de test** de Google (bannière «
 
 - **Accueil** : touche une des cartes récentes (avec ton record), puis **Jouer**. Si une partie est en cours, **Reprendre la partie** la relance à la dernière vague terminée.
 - **Choisir un lieu** : tape une adresse, une rue ou un lieu, touche **Chercher**, puis le bon résultat ; ou touche **Ma position**. Choisis le rayon du quartier (300, 400 ou 500 m). Le jeu télécharge les rues et les bâtiments, construit la carte, puis montre l'**aperçu du tracé** (rues, itinéraires des robots, entrées, base) : touche **Jouer ici**. Les cartes créées restent sur l'appareil et se rouvrent sans réseau. **Quartier imaginaire** crée un quartier inventé, même hors connexion.
-- Avec une adresse précise (avec un numéro connu d'OpenStreetMap), la base est le bâtiment à cette adresse ; sinon, le bâtiment le plus imposant du quartier. Sur l'aperçu, **Choisir la base** affiche la carte en plein écran : zoome et touche ta maison, la carte est refaite autour d'elle.
+- Avec une adresse précise (avec un numéro connu d'OpenStreetMap), la base est le bâtiment à cette adresse ; sinon, le bâtiment le plus imposant du quartier. Tu peux en changer au début de la partie.
+- **Carte du monde** (écran « Choisir un lieu ») : touche une ville ou zoome jusqu'à ta rue ; **Approcher** avance d'un cran, le cadre vert montre le terrain de jeu, **Jouer ici** crée la carte.
+- **Choix de la base** : chaque nouvelle partie commence par là. Touche le bâtiment à protéger, regarde d'où viennent les robots, puis **Commencer ici**.
 - À la première partie, un **tutoriel** te guide en trois gestes. Ensuite, tu as 10 s de préparation avant la vague 1.
 - **Zoom** : pince avec deux doigts, ou utilise les boutons **+ / −** en bas à droite ; fais glisser un doigt pour déplacer la carte.
 - Touche **n'importe quel bâtiment** (ou un **socle** au sol) : un panneau montre les dispositifs débloqués, avec leur image, leur rôle et leur prix. Un dispositif trop cher est grisé. Les ⊕ montrent une sélection de toits bien placés ; en zoomant, chaque toit montre le sien.
 - **Prochaine vague** : au-dessus du bouton de vague, les robots qui arrivent et leur nombre ; un boss est annoncé en rouge. Entre deux vagues, des flèches rouges montrent les trajets.
 - **Dispositifs** : Impulseur (50) et Mortier (100) au départ. À débloquer en atteignant une vague : Cryo-champ (5), Intercepteur (7), Laser (10), Lance-filet (13), Perceur (17) ; avec des étoiles : Arc électrique (4), Radar (7), Relais (10), Liaison satellite (15) ; autrement : Pirate (800 robots), Onde EMP (2 boss), Prisme (1 victoire), Recycleur et Repousseur (2 et 4 étapes de carrière).
 - **Bestiaire** (accueil) : les 25 robots (silhouette tant qu'on ne les a pas rencontrés) avec leurs caractéristiques, leurs particularités et les dispositifs efficaces, et les 16 dispositifs avec ce qu'il reste à faire pour les obtenir.
-- **Déplacer la base** : avant la première vague (bouton en bas à gauche), depuis la pause (la partie recommence) ou depuis l'aperçu d'un lieu, la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les robots prennent alors de nouveaux chemins.
+- **Déplacer la base** : avant la première vague (bouton en bas à gauche) ou depuis la pause (la partie recommence), la carte s'affiche en plein écran ; zoome et touche le bâtiment voulu. Les robots prennent alors de nouveaux chemins.
 - Plus le toit est **haut**, plus la portée est grande (+1,2 % par mètre, jusqu'à +25 %) ; un socle ne donne aucun bonus.
 - Touche un dispositif posé : sa **portée** s'affiche (et, en pointillés, celle du niveau suivant), avec deux boutons : **Améliorer** (3 niveaux) et **Vendre** (70 % de ce qu'il t'a coûté).
 - Les robots arrivent **de l'extérieur de la carte**, par toutes les rues qui entrent dans le quartier (un **cercle rouge** marque chaque entrée), et empruntent toutes les rues jusqu'à la **base** (toit bleu-vert à bouclier blanc, avec sa jauge de PV). Chaque robot qui l'atteint lui retire des PV (selon le robot). La base a 20 PV.
@@ -67,6 +69,7 @@ npm run dev        # serveur de développement (http://localhost:5173)
 npm test           # tests unitaires (Vitest)
 npm run build      # vérification TypeScript (code et scripts) + build de production dans dist/
 npm run import-map # réimporte Villagexpo depuis OpenStreetMap (--offline : rejoue la dernière réponse)
+npm run import-world # carte du monde : contours Natural Earth, villes OpenStreetMap (--offline : rejoue la dernière réponse)
 npm run simulate   # parties automatiques sur 20 quartiers types + Villagexpo (équilibrage)
 npm run simulate-career  # équilibrage du mode Carrière
 npm run captures   # captures Playwright (Pixel 7) dans docs/captures/ et mesure de fluidité
@@ -97,7 +100,7 @@ src/
             progression permanente (gemmes), instantané de sauvegarde, joueurs automatiques
   geo/      graphe des rues et itinéraires, OSM (projection, simplification, bâtiments), assemblage de carte,
             client Nominatim / Overpass (osmClient, http), génération d'une carte depuis un lieu (placeMap,
-            places, mapWorker), carte réelle (maps/villagexpo.json), démonstration, quartiers types
+            places, mapWorker), carte du monde (world/), carte réelle (maps/villagexpo.json), démonstration, quartiers types
   render/   Canvas 2D pseudo-3D : caméra (zoom), ville, robots, dispositifs, effets
   ui/       HUD, gestes (pincer, glisser), menus radiaux, écrans d'accueil, améliorations, paramètres, fin de partie
   ads/      interface des publicités : AdMob (Android, identifiants de test) ou fausse publicité (web), règles de rythme
@@ -118,6 +121,15 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 
 Choix faits sans validation explicite, à revoir si besoin.
 
+### Version 1.2.0, suite : base, carte du monde et nouvelle direction artistique (décembre 2026)
+
+- **Choix de la base** : le jeu la plaçait seul, et le bouton pour la déplacer n'existait que 10 s, jamais pendant le tutoriel. Chaque nouvelle partie (et chaque nouvelle carrière) commence maintenant par une étape « Où installes-tu ta base ? ». Un bâtiment est proposé : on peut commencer tout de suite.
+- **Carte du monde** : dessinée par le jeu, sans tuiles ni Google Maps. Les villes viennent d'OpenStreetMap (importées une fois par `npm run import-world`). **Les contours des pays viennent de Natural Earth** (domaine public) : c'est un écart à la règle « OpenStreetMap uniquement », car les frontières OSM pèsent bien trop lourd pour être livrées avec le jeu. Le fichier (450 Ko, environ 190 Ko compressé) n'est chargé qu'à l'ouverture de cette carte.
+- **Routes et rues de la carte du monde** : demandées à Overpass quand on s'approche (vue de moins de 160 km). Pour ménager ces serveurs gratuits : une seule requête à la fois, 0,7 s après la fin du geste, au plus une toutes les 2,5 s, et rien pour une zone déjà reçue. Sans réponse du serveur, on peut quand même choisir un point et jouer.
+- **Direction artistique** : la ville miniature passe **au crépuscule** (sols bleutés, fenêtres et lampadaires allumés) et les menus deviennent sombres, pour coller à l'histoire d'Argos. Le cyan désigne le joueur, le rouge Argos : yeux, circuits et lueur au sol des robots, entrées. Le cahier des charges demandait un style « coloré, doux et moderne » : la pseudo-3D et les formes rondes restent, l'ambiance est plus sombre.
+- **Dispositifs** : 16 silhouettes futuristes sur une plateforme hexagonale lumineuse ; le niveau se lit au nombre d'éclats en orbite.
+- **Fluidité** : robots et plateformes sont dessinés une fois par pose puis copiés, et l'image d'un dispositif est refaite 20 fois par seconde. Mesures : 177 robots, 60 images/s et 5,8 ms par image ; cas extrême, 189 robots et 48 dispositifs au niveau maximal en plein tir, 51 images/s et 12,7 ms (Chromium sur PC). **Toujours pas mesuré sur un vrai téléphone.**
+
 ### Version 1.2.0 : robots, bestiaire et cartes larges (décembre 2026)
 
 - **Thème** : à la demande du joueur, les virus deviennent des **robots de service pilotés par une IA, Argos**. Cela remplace le thème sanitaire du cahier des charges (§ 1, § 5) et de `CLAUDE.md`, mis à jour sur ces seules lignes. Le ton reste non violent : on « neutralise » des machines, sans arme réaliste ni humain. L'histoire tient en trois phrases avant la première partie et se relit dans l'aide.
@@ -128,7 +140,7 @@ Choix faits sans validation explicite, à revoir si besoin.
 - **Clarté** : le menu en cercle, illisible au-delà de six choix, devient un panneau en bas de l'écran ; il passe en haut s'il cache l'emplacement touché. La liste des dispositifs à débloquer quitte Améliorations pour le Bestiaire. Le bouton Jouer indique la carte et la difficulté.
 - **Équilibrage** : PV ×1,13 par vague (×1,135 avant), car les capacités rendent les robots plus coriaces. Sur les 20 cartes types, 3 parties par carte : joueur moyen vague 15,1 (cible 12 à 15), bon joueur 26,4 (7 % de victoires, 15 % avant). La carte compte beaucoup : de 8 à 27 pour le joueur moyen.
 - **Carrière** : PV ×1,09 par vague (×1,11 avant). Un bon joueur qui a tous les dispositifs finit les 6 étapes ; avec ceux des dix premières vagues seulement, il bute sur la dernière ; un joueur moyen sans amélioration atteint l'étape 4.
-- **Fluidité** : 178 robots à l'écran, 60 images/s et 10 ms par image dans Chromium sur PC. **Pas encore mesuré sur un vrai téléphone.**
+- **Fluidité** : 178 robots à l'écran, 60 images/s et 10 ms par image dans Chromium sur PC, avant la nouvelle direction artistique (voir plus haut).
 
 ### Version 1.1.0 : progression et mode Carrière (décembre 2026)
 
