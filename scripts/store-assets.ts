@@ -11,7 +11,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser } from 'playwright';
 import { t } from '../src/i18n';
-import { theme } from '../src/render/theme';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const res = join(root, 'android', 'app', 'src', 'main', 'res');
@@ -20,59 +19,51 @@ const store = join(root, 'store');
 const DEEP = '#101a3a';
 const BLUE = '#1e6fb3';
 
-interface Robot {
-  x: number;
-  y: number;
-  r: number;
-  type: 'rouleur' | 'fourmi' | 'trio';
-}
+/**
+ * Le sujet de l'icône, centré sur (0, 0), rayon ≈ 33 : un robot d'Argos à l'œil
+ * rouge arrive derrière le bouclier cyan du quartier. Deux formes et deux
+ * couleurs opposées, pour rester lisible à 48 px.
+ */
+const defs = `<defs>
+  <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34306f"/><stop offset=".55" stop-color="${DEEP}"/><stop offset="1" stop-color="#0a1230"/></linearGradient>
+  <radialGradient id="alerte"><stop offset="0" stop-color="#ff3b4e" stop-opacity=".75"/><stop offset="1" stop-color="#ff3b4e" stop-opacity="0"/></radialGradient>
+  <radialGradient id="halo"><stop offset="0" stop-color="#3fe6d8" stop-opacity=".7"/><stop offset="1" stop-color="#3fe6d8" stop-opacity="0"/></radialGradient>
+  <linearGradient id="coque" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a86"/><stop offset=".5" stop-color="#e8475a"/><stop offset="1" stop-color="#8f2440"/></linearGradient>
+  <linearGradient id="bouclier" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dfff0"/><stop offset=".5" stop-color="#25cfc6"/><stop offset="1" stop-color="#1273a8"/></linearGradient>
+  <radialGradient id="oeil"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ff8a8f"/><stop offset="1" stop-color="#ff2f45"/></radialGradient>
+</defs>`;
 
-/** Tête de robot, comme en jeu : coque arrondie, antenne et visière à l'œil rouge. */
-function robot({ x, y, r, type }: Robot): string {
-  const { body, dark } = theme.enemies[type]!;
-  return (
-    `<g transform="translate(${x} ${y}) scale(${r})">` +
-    `<path d="M0 -.9V-1.45" stroke="${dark}" stroke-width=".16"/><circle cy="-1.5" r=".2" fill="${theme.robot.eye}"/>` +
-    `<rect x="-1.2" y="-.3" width=".35" height=".8" rx=".15" fill="${dark}"/><rect x=".85" y="-.3" width=".35" height=".8" rx=".15" fill="${dark}"/>` +
-    `<rect x="-1" y="-1" width="2" height="1.95" rx=".55" fill="${body}" stroke="${dark}" stroke-width=".12"/>` +
-    `<rect x="-.75" y="-.5" width="1.5" height=".75" rx=".34" fill="${theme.robot.visor}"/>` +
-    `<circle cx="-.3" cy="-.12" r=".18" fill="${theme.robot.eye}"/><circle cx=".3" cy="-.12" r=".18" fill="${theme.robot.eye}"/>` +
-    `<path d="M-.35 .6H.35" stroke="${dark}" stroke-width=".14" stroke-linecap="round"/></g>`
-  );
-}
+const robot = `<circle cy="-10" r="35" fill="url(#alerte)"/>
+  <path d="M13 -26 L17 -34" stroke="#3a4166" stroke-width="2.6" stroke-linecap="round"/><circle cx="17.500" cy="-35" r="2.900" fill="#ff3b4e"/>
+  <path d="M-27 -14 h6 v14 h-6 a3 3 0 0 1 -3 -3 v-8 a3 3 0 0 1 3 -3Z M27 -14 h-6 v14 h6 a3 3 0 0 0 3 -3 v-8 a3 3 0 0 0 -3 -3Z" fill="#3a4166"/>
+  <path d="M-15 -28 H15 L25 -18 V6 L17 14 H-17 L-25 6 V-18Z" fill="url(#coque)" stroke="#2a1230" stroke-width="1.600" stroke-linejoin="round"/>
+  <path d="M-14 -26 H14 L20 -20 H-20Z" fill="#fff" opacity=".3"/>
+  <rect x="-20" y="-17" width="40" height="15" rx="7.500" fill="#0b0d1c"/>
+  <path d="M-15 -9.500 H15" stroke="#ff3b4e" stroke-width="1.800" stroke-linecap="round" opacity=".55"/>
+  <circle cy="-9.500" r="10" fill="url(#alerte)"/><circle cy="-9.500" r="5.200" fill="url(#oeil)"/>`;
 
-/** Le centre de contrôle dans un bouclier, centré sur (0, 0), demi-hauteur ≈ 30. */
-const shield = `
-  <path d="M0 -31 C9 -25 18 -23 26 -23 C27 2 20 21 0 32 C-20 21 -27 2 -26 -23 C-18 -23 -9 -25 0 -31Z" fill="#050a1c" opacity="0.28" transform="translate(2 3)"/>
-  <path d="M0 -31 C9 -25 18 -23 26 -23 C27 2 20 21 0 32 C-20 21 -27 2 -26 -23 C-18 -23 -9 -25 0 -31Z" fill="#fff"/>
-  <path d="M0 -26.5 C8 -21.5 15 -19.4 22 -19 C22.4 1 16.6 17.2 0 27 C-16.6 17.2 -22.4 1 -22 -19 C-15 -19.4 -8 -21.5 0 -26.5Z" fill="#d9f1ee"/>
-  <path d="M-12.5 -2 H12.5 V13 H-12.5Z" fill="#fff" stroke="${theme.base.roofEdge}" stroke-width="1.6" stroke-linejoin="round"/>
-  <path d="M0 -16 L16 -2 H-16Z" fill="${theme.base.roof}" stroke="${theme.base.roofEdge}" stroke-width="1.6" stroke-linejoin="round"/>
-<path d="M0 1.500 L6 3.500 C6 8 4 10.500 0 12.500 C-4 10.500 -6 8 -6 3.500Z" fill="${DEEP}"/>`;
+const shield = `<circle cy="15" r="27" fill="url(#halo)"/>
+  <path d="M0 -4 C7 1 14 3 20.500 3 C21.500 20 15 30 0 37 C-15 30 -21.500 20 -20.500 3 C-14 3 -7 1 0 -4Z" fill="url(#bouclier)" stroke="#fff" stroke-width="2.600" stroke-linejoin="round"/>
+  <path d="M0 -.5 C-6 3.500 -12 5.500 -17.500 5.800 C-18 19 -13 28 0 34Z" fill="#fff" opacity=".2"/>
+  <path d="M0 7.500 L12 17.500 H8.500 V26 H-8.500 V17.500 H-12Z" fill="#fff" stroke="#fff" stroke-width="1.500" stroke-linejoin="round"/>
+  <path d="M-3 26.700 V20.500 H3 V26.700Z" fill="#1580a8"/>`;
 
-const robots = [
-  robot({ x: -25, y: -21, r: 8.6, type: 'rouleur' }),
-  robot({ x: 26, y: -17, r: 7.2, type: 'fourmi' }),
-  robot({ x: 23, y: 22, r: 8, type: 'trio' }),
-].join('');
-
-/** Fond : rues d'un quartier vues de dessus, sur dégradé bleu-vert. */
-const streets = `
-  <defs><linearGradient id="fond" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23508c"/><stop offset="1" stop-color="${DEEP}"/></linearGradient></defs>
+/** Fond : rues du quartier au crépuscule, éclairées. */
+const streets = `${defs}
   <rect x="-54" y="-54" width="108" height="108" fill="url(#fond)"/>
-  <g stroke="#fff" stroke-opacity="0.16" stroke-width="9" fill="none"><path d="M-60 -34 L60 -8"/><path d="M-60 26 L60 44"/><path d="M-30 -60 L-14 60"/><path d="M34 -60 L22 60"/></g>`;
+  <g fill="none" stroke-linecap="round"><g stroke="#4a5aa8" stroke-opacity=".4" stroke-width="8"><path d="M-60 -30 L60 -44"/><path d="M-60 34 L60 20"/><path d="M-36 -60 L-28 60"/><path d="M32 -60 L42 60"/></g></g>`;
 
 /** Logo complet ; `view` est le demi-côté visible (54 = toute la zone d'icône adaptative). */
 const svg = (content: string, view: number, clip = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-view} ${-view} ${view * 2} ${view * 2}">${clip}${content}</svg>`;
 
-const emblem = `<g transform="scale(0.8)">${shield}${robots}</g>`;
-const square = svg(`${streets}${emblem.replace('0.8', '0.98')}`, 40);
+const emblem = `<g transform="scale(0.8)">${robot}${shield}</g>`;
+const square = svg(`${streets}${emblem.replace('0.8', '0.94')}`, 40);
 const clipped = (shape: string) =>
-  svg(`<g clip-path="url(#forme)">${streets}${emblem.replace('0.8', '0.94')}</g>`, 40, `<clipPath id="forme">${shape}</clipPath>`);
+  svg(`<g clip-path="url(#forme)">${streets}${emblem.replace('0.8', '0.9')}</g>`, 40, `<clipPath id="forme">${shape}</clipPath>`);
 const rounded = clipped('<rect x="-38" y="-38" width="76" height="76" rx="17"/>');
 const round = clipped('<circle r="38"/>');
-const foreground = svg(emblem, 54);
+const foreground = svg(emblem, 54, defs);
 
 async function render(browser: Browser, html: string, width: number, height: number, path: string, transparent = true): Promise<void> {
   const page = await browser.newPage({ viewport: { width, height } });
