@@ -1,3 +1,4 @@
+import { drawGlow } from './glow';
 import { shieldPath } from './sprites';
 import { Rng } from '../game/rng';
 import type { Area, Bounds, Building, EntryMarker, GameMap, Tree, Vec2 } from '../game/types';
@@ -70,6 +71,7 @@ export function drawCity(view: CityView, fullMap: GameMap): void {
   for (const area of map.areas) if (area.kind === 'wood') drawWood(view, area);
   for (const area of map.areas) if (area.kind === 'water') drawWater(view, area);
   drawStreets(view, map);
+  drawLamps(view, map);
   for (const area of map.areas) if (area.kind === 'plaza') drawPlaza(view, area);
   for (const entry of map.entries) drawEntry(view, entry);
   for (const slot of map.slots) if (slot.kind === 'pad') drawPad(view, slot, slot.elevation);
@@ -134,7 +136,7 @@ function bbox(poly: readonly Vec2[]) {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
 }
 
-const FLOWERS = ['#ff9eb5', '#ffd166', '#ffffff', '#b8a1ff', '#ff8a65'];
+const FLOWERS = ['#ff8fb8', '#ffd98a', '#cfe9ff', '#b8a1ff', '#7df0dc'];
 
 function drawPark(view: CityView, park: Area, map: GameMap): void {
   const { ctx, cam } = view;
@@ -291,6 +293,44 @@ function drawStreets(view: CityView, map: GameMap): void {
   ctx.setLineDash([]);
 }
 
+/** Réverbères : flaques de lumière chaude sur les trottoirs, d'un côté puis de l'autre. */
+function drawLamps(view: CityView, map: GameMap): void {
+  const { ctx, cam } = view;
+  const { spacing, radius, glow, core } = theme.lamp;
+  // Vue d'ensemble d'une grande carte : quelques pixels à peine, on en montre moins.
+  const step = Math.max(spacing, 34 / cam.scale);
+  const taken = new Set<string>();
+  for (const s of map.streets) {
+    let left = step / 2;
+    let side = 1;
+    for (let i = 1; i < s.points.length; i++) {
+      const a = s.points[i - 1]!;
+      const b = s.points[i]!;
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (length === 0) continue;
+      const ux = (b.x - a.x) / length;
+      const uy = (b.y - a.y) / length;
+      while (left <= length) {
+        const off = side * (s.width / 2 + SIDEWALK * 0.6);
+        const x = a.x + ux * left - uy * off;
+        const y = a.y + uy * left + ux * off;
+        left += step;
+        side = -side;
+        // Pas deux réverbères au même carrefour.
+        const cell = `${Math.round((x / step) * 1.6)}|${Math.round((y / step) * 1.6)}`;
+        if (taken.has(cell)) continue;
+        taken.add(cell);
+        drawGlow(ctx, cam.sx(x), cam.sy(y), radius * cam.scale, glow, 0.55);
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(cam.sx(x), cam.sy(y), Math.max(0.8, 0.5 * cam.scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      left -= length;
+    }
+  }
+}
+
 /** Position à l'écran d'un repère d'entrée : un peu vers l'intérieur, pour ne pas être coupé par le bord. */
 export function entryScreen(cam: Camera, entry: EntryMarker, unit: number): { x: number; y: number } {
   return { x: cam.sx(entry.x) + entry.dirX * 13 * unit, y: cam.sy(entry.y) + entry.dirY * 13 * unit };
@@ -360,7 +400,7 @@ function drawPad(view: CityView, p: Vec2, elevation: number): void {
   const x = cam.sx(p.x);
   const y = cam.sy(p.y);
   const r = 10 * unit;
-  ctx.fillStyle = 'rgba(41, 64, 90, 0.18)';
+  ctx.fillStyle = 'rgba(4, 8, 22, 0.4)';
   ctx.beginPath();
   ctx.ellipse(x + 2 * unit, y + 2 * unit, r, r * 0.9, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -486,10 +526,7 @@ function drawBuilding(view: CityView, b: Building, isBase: boolean): void {
     // Halo au sol autour du bâtiment à protéger.
     const c = interiorPoint(fp);
     const r = Math.sqrt(polygonArea(fp) / Math.PI) + 8;
-    ctx.fillStyle = theme.base.halo;
-    ctx.beginPath();
-    ctx.ellipse(cam.sx(c.x), cam.sy(c.y), r * cam.scale, r * cam.scale * 0.85, 0, 0, Math.PI * 2);
-    ctx.fill();
+    drawGlow(ctx, cam.sx(c.x), cam.sy(c.y), r * cam.scale * 2, theme.base.halo, 0.9, 0.85);
   }
 
   // Murs tournés vers le sud (vers la caméra), du plus loin au plus proche.
@@ -513,9 +550,9 @@ function drawBuilding(view: CityView, b: Building, isBase: boolean): void {
     ctx.lineTo(g1.x, g1.y - top);
     ctx.closePath();
     ctx.fill();
-    drawWindows(view, a, c, b.height, k);
+    drawWindows(view, a, c, b.height, b.id);
     // Liseré au pied du mur.
-    ctx.strokeStyle = 'rgba(60, 60, 80, 0.18)';
+    ctx.strokeStyle = 'rgba(10, 14, 36, 0.35)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(g1.x, g1.y);
@@ -603,13 +640,12 @@ function drawFlag(view: CityView, b: Building): void {
   ctx.strokeRect(x, top, stripe * 3, height);
 }
 
-function drawWindows(view: CityView, a: Vec2, c: Vec2, height: number, light: number): void {
+function drawWindows(view: CityView, a: Vec2, c: Vec2, height: number, seed: number): void {
   const { ctx, cam } = view;
   const length = Math.hypot(c.x - a.x, c.y - a.y);
   const floors = Math.max(1, Math.floor(height / 3.2));
   const perRow = Math.floor((length - 1.5) / 3);
   if (perRow < 1 || height < 2.5) return;
-  ctx.fillStyle = light > 0.8 ? theme.window : 'rgba(70, 95, 135, 0.38)';
   const at = (t: number, h: number) => ({
     x: cam.sx(a.x + (c.x - a.x) * t),
     y: cam.sy(a.y + (c.y - a.y) * t) - liftPx(cam, h),
@@ -625,6 +661,9 @@ function drawWindows(view: CityView, a: Vec2, c: Vec2, height: number, light: nu
       const p2 = at(t2, z1);
       const p3 = at(t2, z2);
       const p4 = at(t1, z2);
+      // Tirage stable : les mêmes fenêtres restent allumées quand la vue change.
+      const draw = Math.abs(Math.sin(seed * 12.9898 + f * 78.233 + i * 37.719 + a.x) * 43758.5453) % 1;
+      ctx.fillStyle = draw < theme.window.litShare ? theme.window.lit : theme.window.off;
       ctx.beginPath();
       ctx.moveTo(p1.x, p1.y);
       ctx.lineTo(p2.x, p2.y);

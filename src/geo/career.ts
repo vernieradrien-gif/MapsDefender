@@ -107,11 +107,13 @@ export function buildCareer(
   config: GameConfig,
   onStage: (done: number, total: number) => void = () => {},
   aspect?: number,
+  /** Base choisie par le joueur (par défaut, celle que propose la première étape). */
+  chosenBase?: number,
 ): CareerResult {
   const centers = new Map(full.buildings.map((b) => [b.id, interiorPoint(b.footprint)]));
   const stages: CareerStageMap[] = [];
   const skipped: string[] = [];
-  let baseBuildingId: number | undefined;
+  let baseBuildingId = chosenBase;
   let keptPads: Vec2[] = [];
   config.career.stages.forEach(({ radius }, i) => {
     onStage(i, config.career.stages.length);
@@ -144,6 +146,33 @@ export function buildCareer(
   });
   if (stages.length < config.career.minStages) return { ok: false, error: skipped.join(' ; ') };
   return { ok: true, career: { version: CAREER_MAP_VERSION, id, ...(aspect === undefined ? {} : { aspect }), stages }, skipped };
+}
+
+/**
+ * Mêmes étapes autour d'une autre base, sans réseau : la plus grande carte
+ * contient toutes les rues et tous les bâtiments des autres.
+ */
+export function moveCareerBase(career: CareerMaps, buildingId: number, config: GameConfig): CareerResult {
+  const largest = career.stages.at(-1)?.map;
+  const first = career.stages[0]?.map;
+  const building = first?.buildings.find((b) => b.id === buildingId);
+  if (!largest || !first || !building || building.kind === 'annex') return { ok: false, error: 'bâtiment inconnu' };
+  const source: MapSource = {
+    id: career.id,
+    name: largest.name,
+    seed: first.seed,
+    zone: largest.bounds,
+    streets: largest.streets,
+    buildings: largest.buildings,
+    areas: largest.areas,
+    trees: largest.trees.length > 0,
+    ...(largest.attribution ? { attribution: largest.attribution } : {}),
+  };
+  try {
+    return buildCareer(source, career.id, config, undefined, career.aspect, buildingId);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 /** Quartier imaginaire au plus grand rayon (hors connexion, ou lieu sans assez de rues). */

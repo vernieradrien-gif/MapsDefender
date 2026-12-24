@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "import-map": "tsx scripts/import-osm.ts",
+    "import-world": "tsx scripts/import-world.ts",
     "simulate": "tsx scripts/simulate.ts",
     "simulate-career": "tsx scripts/simulate-career.ts",
     "captures": "npm run build && tsx scripts/captures.ts",
@@ -27,7 +28,8 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "world-atlas": "^2.0.2"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.2.1",

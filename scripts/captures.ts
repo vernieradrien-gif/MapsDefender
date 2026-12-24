@@ -142,6 +142,12 @@ async function replayOsm(page: Page): Promise<void> {
   });
 }
 
+/** « Commencer ici » : la partie démarre sur la base proposée. */
+async function confirmBase(page: Page): Promise<void> {
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Commencer ici' }).click();
+}
+
 /** Progression déjà entamée (accueil, améliorations, succès). */
 const PLAYER = {
   version: 1,
@@ -173,6 +179,7 @@ const scenes: Record<string, Scene> = {
     await page.waitForTimeout(300);
     await shot(page, '1-accueil');
     await page.getByRole('button', { name: /^Jouer/ }).click();
+    await confirmBase(page);
     await page.waitForTimeout(500);
     await shot(page, '19-tutoriel');
   },
@@ -181,6 +188,7 @@ const scenes: Record<string, Scene> = {
     // Pose : toucher un toit près de la base, choisir l'Impulseur.
     await openAs(page, '?debug', VETERAN);
     await page.getByRole('button', { name: /^Jouer/ }).click();
+    await confirmBase(page);
     await page.waitForTimeout(300);
     const slot = await hook(page, (h) => h.slotNearBase());
     if (!slot) throw new Error('aucun emplacement libre');
@@ -258,13 +266,53 @@ const scenes: Record<string, Scene> = {
     await shot(page, '12-parametres');
   },
 
-  base: async (page) => {
-    // Déplacer la base : avant la première vague, la carte en plein écran.
+  base: async (page, report) => {
+    // Première partie d'un nouveau joueur : la base se choisit avant que le jeu commence.
+    await openAs(page, '?debug', { version: 1, settings: { storySeen: true } });
+    await page.getByRole('button', { name: /^Jouer/ }).click();
+    await page.waitForTimeout(600);
+    await shot(page, '18-choisir-la-base');
+    const baseId = () => hook(page, (h) => h.game().map.baseBuildingId);
+    const before = await baseId();
+    // Quelques bâtiments au hasard de la carte, jusqu'à ce que l'un accepte la base.
+    for (const [x, y] of [[120, 300], [290, 620], [110, 560], [300, 330]] as const) {
+      await tap(page, x, y);
+      await page.waitForTimeout(1500);
+      if ((await baseId()) !== before) break;
+    }
+    const chosen = await baseId();
+    if (chosen === before) throw new Error('la base n’a pas bougé');
+    await shot(page, '41-base-choisie');
+    await confirmBase(page);
+    await page.waitForTimeout(700);
+    const state = await hook(page, (h) => ({ base: h.game().map.baseBuildingId, wave: h.game().wavesLaunched }));
+    if (state.base !== chosen) throw new Error('la partie n’a pas gardé la base choisie');
+    report.base = { before, chosen, ...state };
+  },
+
+  monde: async (page, report) => {
+    // Carte du monde : toucher une ville, s'approcher jusqu'aux rues, toucher un point, jouer.
+    await replayOsm(page);
     await openAs(page, '?debug', VETERAN);
-    await hook(page, (h) => h.start());
-    await page.getByRole('button', { name: 'Déplacer la base' }).click();
+    await page.getByRole('button', { name: 'Choisir un lieu' }).click();
+    await page.getByRole('button', { name: 'Carte du monde' }).click();
+    await page.waitForTimeout(1200);
+    await shot(page, '42-carte-du-monde');
+    await page.evaluate(`window.streetDefense.lookAt(48.6298, 2.3249, 1500)`);
+    await page.waitForTimeout(400);
+    await shot(page, '43-carte-du-monde-pays');
+    await tap(page, 206, 457);
+    await page.evaluate(`window.streetDefense.lookAt(48.6298, 2.3249, 2.4)`);
+    await page.waitForTimeout(4500);
+    await tap(page, 206, 457);
+    await page.waitForTimeout(300);
+    await shot(page, '44-carte-du-monde-rues');
+    await page.getByRole('button', { name: 'Jouer ici' }).click();
+    await page.locator('.map-preview').waitFor({ timeout: 60_000 });
+    report.world = await page.evaluate(() => document.querySelector('.loading-title, .title')?.textContent ?? '');
+    await page.getByRole('button', { name: 'Jouer ici' }).click();
+    await confirmBase(page);
     await page.waitForTimeout(500);
-    await shot(page, '18-deplacer-la-base');
   },
 
   bestiaire: async (page) => {
@@ -354,7 +402,8 @@ const scenes: Record<string, Scene> = {
     await page.locator('.map-preview').waitFor({ timeout: 60_000 });
     await page.waitForTimeout(400);
     await shot(page, '28-carriere-prete');
-    await page.getByRole('button', { name: 'Commencer' }).click();
+    await page.getByRole('button', { name: 'Commencer', exact: true }).click();
+    await confirmBase(page);
     const costs: Record<string, number> = {};
     for (let stage = 1; ; stage++) {
       await page.waitForTimeout(2300);
@@ -420,6 +469,7 @@ const scenes: Record<string, Scene> = {
     await shot(page, '16-apercu');
     report.place = await page.evaluate(() => document.querySelector('.preview-stats')?.textContent ?? '');
     await page.getByRole('button', { name: 'Jouer ici' }).click();
+    await confirmBase(page);
     await page.waitForTimeout(800);
     await shot(page, '17-carte-creee');
   },
@@ -432,7 +482,8 @@ const wideScene: Scene = async (page, report) => {
   await page.getByRole('button', { name: 'Nouvelle carrière' }).click();
   await page.getByRole('button', { name: /imaginaire/i }).click();
   await page.locator('.map-preview').waitFor({ timeout: 60_000 });
-  await page.getByRole('button', { name: 'Commencer' }).click();
+  await page.getByRole('button', { name: 'Commencer', exact: true }).click();
+  await confirmBase(page);
   const shapes: string[] = [];
   for (let stage = 1; stage <= 3; stage++) {
     await page.waitForTimeout(2300);
@@ -451,13 +502,24 @@ const performanceScene: Scene = async (page, report) => {
   await hook(page, (h) => h.stress(150));
   await hook(page, (h) => h.fastForward(8));
   // Écrit en texte : tsx ajoute des fonctions auxiliaires absentes de la page.
-  const fps = (await page.evaluate(
+  const measureFps = () => page.evaluate(
     'new Promise((resolve) => { let frames = 0; const start = performance.now(); ' +
       'const tick = () => { frames++; if (performance.now() - start < 5000) requestAnimationFrame(tick); ' +
       'else resolve((frames * 1000) / (performance.now() - start)); }; requestAnimationFrame(tick); })',
-  )) as number;
+  ) as Promise<number>;
+  const fps = await measureFps();
   const enemies = await hook(page, (h) => h.game().enemies.length);
   const renderMs = await hook(page, (h) => h.renderCost(120));
+  // Même foule, avec trois exemplaires de chaque dispositif au niveau maximal.
+  const towers = (await page.evaluate(`(() => { const g = window.streetDefense.game(); g.supply = null; Object.defineProperty(g, '_money', { value: 1e7, writable: true });
+    let i = 0; for (let k = 0; k < 3; k++) for (const t of g.config.towers) { while (i < g.map.slots.length && !g.placeTower(g.map.slots[i].id, t.id)) i++; i++; }
+    for (const t of g.towers) for (let n = 0; n < 2; n++) g.upgradeTower(t.id);
+    return g.towers.length; })()`)) as number;
+  // Après l'animation de pose, qui redessine chaque dispositif à chaque image.
+  await page.waitForTimeout(1500);
+  const fpsWithTowers = await measureFps();
+  const withTowersMs = await hook(page, (h) => h.renderCost(120));
+  report.towers = { towers, enemies: await hook(page, (h) => h.game().enemies.length), fps: Math.round(fpsWithTowers * 10) / 10, renderMs: Math.round(withTowersMs * 100) / 100 };
   report.performance = { enemies, fps: Math.round(fps * 10) / 10, renderMs: Math.round(renderMs * 100) / 100 };
   await shot(page, '8-perf-150-robots');
 };

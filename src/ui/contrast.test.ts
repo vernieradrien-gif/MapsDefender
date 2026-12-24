@@ -26,30 +26,39 @@ function contrast(a: string, b: string): number {
 
 describe('contrastes de l’interface', () => {
   const white = '#ffffff';
-  const card = '#f1f2f7';
+  const card = variable('card');
+  const panel = variable('panel');
   const text: [string, string, string][] = [
     ['bouton principal, début du dégradé', white, variable('coral')],
     ['bouton principal, fin du dégradé', white, variable('pink')],
     ['texte secondaire sur une carte', variable('muted'), card],
     ['texte principal sur une carte', variable('ink'), card],
     ['alerte PV', white, variable('danger')],
-    ['prix trop cher', variable('danger'), '#e3e5ec'],
+    ['prix trop cher', variable('danger-text'), '#2c3350'],
     ['prix offert', white, variable('ok')],
     ['prix', '#6b4a00', variable('gold')],
     ['bouton doré, début', '#5a3c00', '#ffd25e'],
     ['bouton doré, fin', '#5a3c00', '#ffb02e'],
-    ['confirmation', '#9a2233', '#ffe3e6'],
-    ['succès obtenu', '#7a5200', '#fff6dc'],
-    ['score', '#a86400', white],
+    ['confirmation', '#ffb3bd', '#4a1c2e'],
+    ['succès obtenu', '#ffd98a', '#3b3120'],
+    ['score', '#ffd98a', panel],
+    ['texte secondaire sur un panneau', variable('muted'), panel],
+    ['titre, début du dégradé', variable('accent'), panel],
+    ['titre, fin du dégradé', variable('accent-2'), panel],
+    ['alerte', variable('danger-text'), card],
+    ['validé', variable('ok-text'), card],
+    ['message bref', white, variable('chip')],
+    ['information', '#9bd0ff', '#17335a'],
+    ['remboursement', '#7df0b0', '#15433a'],
   ];
   it.each(text)('texte lisible : %s', (_name, front, back) => {
     expect(contrast(front, back)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('repères visuels : carte choisie, barres d’avancement, interrupteur', () => {
-    expect(contrast(variable('teal'), white)).toBeGreaterThanOrEqual(3);
-    expect(contrast(variable('teal'), '#f5f6fa')).toBeGreaterThanOrEqual(3);
-    expect(contrast('#7b8197', white)).toBeGreaterThanOrEqual(3);
+    expect(contrast(variable('teal'), panel)).toBeGreaterThanOrEqual(3);
+    expect(contrast(variable('teal'), card)).toBeGreaterThanOrEqual(3);
+    expect(contrast('#7383b0', panel)).toBeGreaterThanOrEqual(3);
   });
 
   it('aucun texte sous 12 px', () => {

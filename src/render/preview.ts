@@ -4,7 +4,7 @@ import { theme } from './theme';
 // Aperçu du tracé d'une carte (écran de choix du lieu) : vue à plat des rues,
 // des itinéraires des robots, des entrées et de la base.
 
-const ROUTE_COLOR = 'rgba(232, 72, 85, 0.75)';
+const ROUTE_COLOR = 'rgba(255, 70, 92, 0.85)';
 
 export function drawMapPreview(canvas: HTMLCanvasElement, map: GameMap): void {
   const ctx = canvas.getContext('2d');
@@ -41,7 +41,7 @@ export function drawMapPreview(canvas: HTMLCanvasElement, map: GameMap): void {
     ctx.fillStyle = area.kind === 'water' ? theme.water : area.kind === 'wood' ? theme.wood : area.kind === 'plaza' ? theme.plaza : theme.park;
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(120, 125, 145, 0.35)';
+  ctx.fillStyle = 'rgba(160, 180, 220, 0.3)';
   for (const building of map.buildings) {
     if (building.id === map.baseBuildingId) continue;
     path(building.footprint, true);
@@ -49,7 +49,7 @@ export function drawMapPreview(canvas: HTMLCanvasElement, map: GameMap): void {
   }
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#ffffff';
+  ctx.strokeStyle = '#7ba6c4';
   for (const street of map.streets) {
     ctx.lineWidth = Math.max(1.5, street.width * scale);
     path(street.points);

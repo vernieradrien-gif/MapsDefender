@@ -17,7 +17,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const res = join(root, 'android', 'app', 'src', 'main', 'res');
 const store = join(root, 'store');
 
-const DEEP = '#0e7d74';
+const DEEP = '#101a3a';
 const BLUE = '#1e6fb3';
 
 interface Robot {
@@ -43,7 +43,7 @@ function robot({ x, y, r, type }: Robot): string {
 
 /** Le centre de contrôle dans un bouclier, centré sur (0, 0), demi-hauteur ≈ 30. */
 const shield = `
-  <path d="M0 -31 C9 -25 18 -23 26 -23 C27 2 20 21 0 32 C-20 21 -27 2 -26 -23 C-18 -23 -9 -25 0 -31Z" fill="#0a4f4a" opacity="0.28" transform="translate(2 3)"/>
+  <path d="M0 -31 C9 -25 18 -23 26 -23 C27 2 20 21 0 32 C-20 21 -27 2 -26 -23 C-18 -23 -9 -25 0 -31Z" fill="#050a1c" opacity="0.28" transform="translate(2 3)"/>
   <path d="M0 -31 C9 -25 18 -23 26 -23 C27 2 20 21 0 32 C-20 21 -27 2 -26 -23 C-18 -23 -9 -25 0 -31Z" fill="#fff"/>
   <path d="M0 -26.5 C8 -21.5 15 -19.4 22 -19 C22.4 1 16.6 17.2 0 27 C-16.6 17.2 -22.4 1 -22 -19 C-15 -19.4 -8 -21.5 0 -26.5Z" fill="#d9f1ee"/>
   <path d="M-12.5 -2 H12.5 V13 H-12.5Z" fill="#fff" stroke="${theme.base.roofEdge}" stroke-width="1.6" stroke-linejoin="round"/>
@@ -58,7 +58,7 @@ const robots = [
 
 /** Fond : rues d'un quartier vues de dessus, sur dégradé bleu-vert. */
 const streets = `
-  <defs><linearGradient id="fond" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17a093"/><stop offset="1" stop-color="${DEEP}"/></linearGradient></defs>
+  <defs><linearGradient id="fond" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23508c"/><stop offset="1" stop-color="${DEEP}"/></linearGradient></defs>
   <rect x="-54" y="-54" width="108" height="108" fill="url(#fond)"/>
   <g stroke="#fff" stroke-opacity="0.16" stroke-width="9" fill="none"><path d="M-60 -34 L60 -8"/><path d="M-60 26 L60 44"/><path d="M-30 -60 L-14 60"/><path d="M34 -60 L22 60"/></g>`;
 
@@ -90,7 +90,7 @@ async function banner(): Promise<string> {
     body{font-family:F;color:#fff;background:linear-gradient(120deg,${DEEP},${BLUE});position:relative}
     .ville{position:absolute;right:0;top:0;width:520px;height:500px;background:url(data:image/jpeg;base64,${city.toString('base64')}) 50% 46%/620px;-webkit-mask:linear-gradient(90deg,transparent,#000 45%)}
     .texte{position:absolute;left:64px;top:134px;width:560px}
-    h1{font-size:72px;font-weight:700;line-height:1;text-shadow:0 4px 0 #0a4f4a55}
+    h1{font-size:72px;font-weight:700;line-height:1;text-shadow:0 4px 0 #050a1c55}
     p{font-size:35px;font-weight:500;line-height:1.25;margin-top:22px;width:470px}
     .logo{position:absolute;right:70px;top:80px;width:340px;height:340px;filter:drop-shadow(0 10px 18px #0006)}
   </style><div class="ville"></div><div class="texte"><h1>${t('app.title')}</h1><p>Défends tes vraies rues contre les robots d’Argos</p></div><div class="logo">${rounded}</div>`;

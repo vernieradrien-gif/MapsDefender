@@ -3,8 +3,8 @@ import { t } from '../i18n';
 import type { Camera } from './camera';
 import { liftPx } from './cityLayer';
 import { enemySize } from './robots';
-import { towerMuzzleHeight } from './sprites';
 import { pickColor, theme } from './theme';
+import { towerMuzzleHeight } from './towers';
 
 // Effets visuels éphémères déclenchés par les événements de la simulation.
 // Ils vivent en temps de jeu (accélérés avec la vitesse, figés en pause).

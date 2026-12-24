@@ -145,9 +145,9 @@ export class OsmClient {
    * Données Overpass (texte JSON). Un tour : les serveurs dans l'ordre, en relais ;
    * s'ils échouent tous, pause (règle d'usage : 30 s) puis nouveau tour.
    */
-  async overpass(query: string, signal: AbortSignal, onProgress?: (progress: OverpassProgress) => void): Promise<string> {
+  async overpass(query: string, signal: AbortSignal, onProgress?: (progress: OverpassProgress) => void, rounds = this.config.overpassRounds): Promise<string> {
     const errors: string[] = [];
-    for (let round = 0; round < this.config.overpassRounds; round++) {
+    for (let round = 0; round < rounds; round++) {
       if (round > 0) {
         onProgress?.({ kind: 'pause', seconds: this.config.overpassRetryPause });
         await wait(this.config.overpassRetryPause * 1000, signal);
