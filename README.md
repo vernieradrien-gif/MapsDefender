@@ -121,6 +121,13 @@ Le jeu reçoit une **carte** (`GameMap` dans `src/game/types.ts`) : itinéraires
 
 Choix faits sans validation explicite, à revoir si besoin.
 
+### Chasse aux bugs sur un vrai téléphone (décembre 2026)
+
+- **Carte du monde** : la bannière de l'accueil cachait « Approcher » et « Jouer ici ». Elle est retirée sur cet écran, qu'on déplace au doigt, et revient au choix du lieu.
+- **Lecteurs d'écran** : les bulles (succès, nouveau robot, messages) restaient lisibles après avoir disparu. Corrigé.
+- **Vérifié** (Xiaomi, Android 12) : recherche d'adresse, choix de la base, tutoriel, carrière de 6 étapes à Gordes (victoires forcées), réseau coupé simulé puis rétabli, reprise après avoir quitté puis fermé le jeu. Fluidité : 91 images/s à Paris (rue Mouffetard, 500 m), 52 avec 167 dispositifs, 48 à la dernière étape de carrière.
+- **Pas vérifié** : la vidéo récompensée (le réseau de l'essai bloque les serveurs de publicité ; le jeu affiche bien « Pas de publicité disponible »), et « Ma position ».
+
 ### Essai sur une vraie tablette (décembre 2026)
 
 - **Fluidité** : POCO Pad (Android 16), partie avec 5 000 crédits de test, vitesse ×3, jusqu'à la défaite à la vague 29. Avec 114 dispositifs et jusqu'à 30 robots : 54 à 61 images/s, pire image 32 ms, aucune erreur. Les 11 à 29 images/s relevées plus tôt venaient donc de l'émulateur.

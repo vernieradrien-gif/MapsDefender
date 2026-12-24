@@ -438,13 +438,15 @@ body {
   text-align: center;
   box-shadow: var(--shadow);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1), visibility 0.25s;
   z-index: 15;
 }
 
 .toast.visible {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0) scale(1);
 }
 
@@ -1539,13 +1541,16 @@ body {
   background: #3b3120;
   box-shadow: var(--shadow);
   opacity: 0;
+  /* Cachée aussi pour les lecteurs d'écran. */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s, transform 0.25s;
+  transition: opacity 0.25s, transform 0.25s, visibility 0.25s;
   z-index: 40;
 }
 
 .achievement-banner.visible {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0);
 }
 

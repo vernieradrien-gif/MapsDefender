@@ -952,6 +952,8 @@ export class App {
     this.hideOverlays();
     this.refreshPlaces();
     this.placeScreen.show();
+    // Retirée par la carte du monde.
+    this.ads.showBanner();
   }
 
   /** Liste des serveurs de cartes, relue une fois par session sur le site du jeu. */
@@ -1064,6 +1066,8 @@ export class App {
     this.readyCareer = null;
     this.refreshServers();
     this.hideOverlays();
+    // Carte plein écran qu'on déplace au doigt : la bannière cacherait ses boutons.
+    this.ads.hideBanner();
     this.fromWorld = true;
     const zone = playZone(this.config, this.placeCareer ? this.config.career.stages[0]!.radius : this.placeRadius, this.aspect);
     void this.world.show({ width: zone.maxX - zone.minX, height: zone.maxY - zone.minY });
