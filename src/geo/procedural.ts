@@ -144,7 +144,7 @@ export function districtLayout(spec: DistrictSpec): { zone: Bounds; streets: Str
     if (spec.entries >= 3) streets.push({ width: 10, points: [node[nx]![0]!, node[0]![ny]!] });
   }
 
-  // Rues d'entrée : de 100 m hors de la carte jusqu'au bord de la grille (les virus viennent de l'extérieur).
+  // Rues d'entrée : de 100 m hors de la carte jusqu'au bord de la grille (les robots viennent de l'extérieur).
   const sides = rng.shuffle(['ouest', 'est', 'nord', 'sud']).slice(0, Math.min(4, Math.max(1, spec.entries)));
   const pick = (n: number) => 1 + Math.floor(rng.next() * Math.max(1, n - 1));
   // Grands quartiers (carrière) : plusieurs rues d'entrée par côté.

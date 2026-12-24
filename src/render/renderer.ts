@@ -1,15 +1,18 @@
 import type { Game, Projectile } from '../game/game';
 import type { Building, GameMap, TowerSlot, Vec2 } from '../game/types';
-import { distanceToSegment, uniqueSegments } from '../game/path';
+import { distanceToSegment, uniqueSegments, type PathSample } from '../game/path';
 import { interiorPoint } from '../geo/geometry';
 import { Camera, type ViewRect } from './camera';
 import { buildingTopHeight, drawCity, entryScreen, liftPx, padTopPx } from './cityLayer';
 import type { Effects } from './effects';
 import { buildingAtScreen } from './picking';
 
+/** Flèches de sens de marche dessinées au plus par image. */
+const FLOW_MAX_ARROWS = 700;
 /** Portée du doigt (px CSS) pour désigner un bâtiment trop petit à l'écran. */
 const PICK_TOLERANCE_PX = 18;
-import { drawBaseGauge, drawCapsule, drawDroplet, drawEnemy, drawSlotMarker, drawTower, towerMuzzleHeight } from './sprites';
+import { drawEnemy } from './robots';
+import { drawBaseGauge, drawBolt, drawCapsule, drawSlotMarker, drawTower, towerMuzzleHeight } from './sprites';
 import { theme } from './theme';
 
 export interface RenderState {
@@ -51,13 +54,14 @@ export class Renderer {
   private baseTop: { at: Vec2; height: number } = { at: { x: 0, y: 0 }, height: 0 };
   /** Caméra avec laquelle le calque du décor a été dessiné (pour l'agrandir pendant un geste). */
   private layerCamera = { scale: 1, offsetX: 0, offsetY: 0 };
-  /** Hauteur de la carte par rapport à la carte de référence (au moins 1). */
+  /** Taille de la carte par rapport à la carte de référence (au moins 1). */
   private mapSize = 1;
   private readonly markers = new SlotMarkers();
   /** Dézoom animé en cours (la carte vient de s'agrandir). */
   private transition: { from: number; elapsed: number } | null = null;
   /** Le décor doit être redessiné net (après un zoom ou un déplacement). */
   private layerStale = false;
+  private readonly sample: PathSample = { x: 0, y: 0, dirX: 1, dirY: 0 };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = get2d(canvas);
@@ -83,7 +87,7 @@ export class Renderer {
     this.map = map;
     this.transition = null;
     // Grande carte : on peut zoomer davantage, pour retrouver la même taille de maisons.
-    this.mapSize = Math.max(1, (map.bounds.maxY - map.bounds.minY) / theme.camera.referenceHeight);
+    this.mapSize = Math.max(1, Math.sqrt(((map.bounds.maxX - map.bounds.minX) * (map.bounds.maxY - map.bounds.minY)) / theme.camera.referenceArea));
     this.camera.maxZoom = theme.camera.maxZoom * this.mapSize;
     // ... et les repères des toits libres s'espacent d'autant, pour rester lisibles à l'écran.
     const spacing = theme.slotMarker.spacing * this.mapSize;
@@ -251,6 +255,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     this.drawEntryPulses(game.map, time);
+    if (game.canCallNextWave() && game.enemies.length === 0) this.drawFlow(game, time);
     this.drawFields(game);
     effects.drawGround(ctx, cam);
     this.drawSelectedRange(game, state);
@@ -292,7 +297,14 @@ export class Renderer {
         phase: e.id * 1.37,
         time,
         hpRatio: e.hp / e.maxHp,
+        facing: e.dirX < -0.05 ? -1 : 1,
+        shield: e.maxShield > 0 ? e.shield / e.maxShield : 0,
+        boss: e.config.boss === true,
+        flying: e.config.flying === true,
+        hidden: e.config.stealth !== undefined && !e.revealed,
         slowed: e.slow > 0,
+        stunned: e.stunned > 0,
+        hacked: e.dot.left > 0,
       });
     }
 
@@ -320,7 +332,7 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  /** Les entrées des virus pulsent pour rester repérables d'un coup d'œil. */
+  /** Les entrées des robots pulsent pour rester repérables d'un coup d'œil. */
   private drawEntryPulses(map: GameMap, time: number): void {
     const ctx = this.ctx;
     const u = this.unit;
@@ -335,6 +347,39 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Entre deux vagues : des flèches montrent par où les robots passeront, et dans quel sens. */
+  private drawFlow(game: Game, time: number): void {
+    const ctx = this.ctx;
+    const cam = this.camera;
+    const length = game.paths.reduce((sum, p) => sum + p.length, 0);
+    // Espacées d'environ 60 px à l'écran, sans dépasser un nombre raisonnable par image.
+    const step = Math.max(60 / cam.scale, length / FLOW_MAX_ARROWS);
+    const r = 3.4 * this.unit;
+    const seen = new Set<number>();
+    ctx.strokeStyle = theme.flow;
+    ctx.lineWidth = 2.2 * this.unit;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const path of game.paths) {
+      // Comptées depuis la base : les itinéraires qui se rejoignent gardent les mêmes flèches.
+      for (let left = step - ((time * 22) % step); left < path.length; left += step) {
+        path.sample(path.length - left, this.sample);
+        const x = cam.sx(this.sample.x);
+        const y = cam.sy(this.sample.y);
+        if (x < 0 || y < 0 || x > this.width || y > this.height) continue;
+        const cell = Math.round(x / 12) * 10_000 + Math.round(y / 12);
+        if (seen.has(cell)) continue;
+        seen.add(cell);
+        const { dirX, dirY } = this.sample;
+        ctx.moveTo(x - (dirX + dirY) * r, y - (dirY - dirX) * r);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x - (dirX - dirY) * r, y - (dirY + dirX) * r);
+      }
+    }
+    ctx.stroke();
   }
 
   /** Tutoriel : un anneau et une flèche montrent où toucher. */
@@ -359,7 +404,7 @@ export class Renderer {
     }
   }
 
-  /** Champs actifs des purificateurs, zones des relais. */
+  /** Champs actifs, zones des dispositifs d'aide. */
   private drawFields(game: Game): void {
     const ctx = this.ctx;
     for (const tower of game.towers) {
@@ -396,7 +441,7 @@ export class Renderer {
       drawCapsule(ctx, x, y - z, u, angle + k * 6);
     } else {
       const z = startLift * (1 - k) + 6 * u * k;
-      drawDroplet(ctx, x, y - z, 2.2 * u, angle);
+      drawBolt(ctx, x, y - z, 2.2 * u, angle, theme.towers[p.towerType]?.accent ?? theme.towerBody);
     }
   }
 

@@ -1761,7 +1761,8 @@ li.end-more {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   margin: 6px 0;
 }
 
@@ -1896,4 +1897,383 @@ li.end-more {
 /* La condition doit rester bien lisible : seul le dessin est estompé. */
 .tower-unlock.locked {
   opacity: 1;
+}
+
+/* --- Version 1.2 : construction, vague annoncée, bestiaire, histoire --------------- */
+
+.hud-bottom {
+  flex-wrap: wrap;
+}
+
+.wave-preview {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.wave-preview > span:first-child {
+  color: var(--muted);
+}
+
+.wave-robot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wave-robot svg {
+  width: 30px;
+  height: 30px;
+}
+
+.wave-robot.boss {
+  padding: 0 8px 0 2px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+}
+
+.zoom-controls,
+.hud-left {
+  bottom: calc(max(10px, var(--safe-bottom)) + 126px);
+}
+
+.build-panel {
+  position: absolute;
+  left: max(8px, var(--safe-left));
+  right: max(8px, var(--safe-right));
+  bottom: max(8px, var(--safe-bottom));
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 22px;
+  background: var(--glass-strong);
+  box-shadow: 0 10px 34px rgba(41, 64, 90, 0.32);
+  z-index: 20;
+  animation: rise 0.18s ease-out;
+}
+
+.build-panel.at-top {
+  top: max(8px, var(--safe-top));
+  bottom: auto;
+}
+
+.build-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.build-titles {
+  display: flex;
+  flex-direction: column;
+  padding-left: 6px;
+  line-height: 1.2;
+}
+
+.build-titles strong {
+  font-size: 16px;
+}
+
+.build-titles small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.build-close {
+  background: #f1f2f7;
+  color: var(--ink);
+}
+
+.build-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+  gap: 8px;
+  max-height: min(42vh, 330px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.build-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 118px;
+  padding: 6px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.build-card svg {
+  width: 44px;
+  height: 44px;
+}
+
+.build-card strong {
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.build-card small {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.build-card:active {
+  transform: scale(0.97);
+}
+
+.build-price {
+  margin-top: 3px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #6b4a00;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.build-price.free {
+  background: var(--ok);
+  color: #fff;
+}
+
+.build-card.unaffordable svg {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.build-card.unaffordable .build-price {
+  background: #e3e5ec;
+  color: var(--danger);
+}
+
+.banner-detail {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.bestiary-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.bestiary-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 112px;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 16px;
+  background: #f5f6fa;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.bestiary-card svg {
+  width: 52px;
+  height: 52px;
+}
+
+.bestiary-card strong {
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.bestiary-card small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Robot à découvrir : une silhouette. */
+.bestiary-card.locked svg,
+.sheet-picture.locked svg {
+  filter: brightness(0);
+  opacity: 0.28;
+}
+
+.sheet-picture svg {
+  width: 116px;
+  height: 116px;
+  display: block;
+}
+
+.sheet-title {
+  margin-top: -6px;
+}
+
+.sheet-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.sheet-body h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+
+.sheet-body p {
+  margin: 0;
+}
+
+.sheet-body ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.35;
+}
+
+.sheet-stat {
+  display: grid;
+  grid-template-columns: 82px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.sheet-stat span {
+  color: var(--muted);
+}
+
+.sheet-stat i {
+  height: 8px;
+  border-radius: 4px;
+  background: #e6e8f0;
+  overflow: hidden;
+}
+
+.sheet-stat b {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--teal);
+}
+
+.sheet-counters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.sheet-counter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 2px;
+  border-radius: 14px;
+  background: #f5f6fa;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.sheet-counter svg {
+  width: 42px;
+  height: 42px;
+}
+
+.sheet-counter > svg:last-child:not(:first-child) {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 16px;
+  height: 16px;
+}
+
+.sheet-note {
+  color: var(--muted);
+}
+
+.sheet-note.ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.sheet-kills {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.story-steps svg {
+  width: 48px;
+  height: 48px;
+}
+
+.story-steps li {
+  font-size: 16px;
+}
+
+.menu-row-icons {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.menu-row-icons .button {
+  grid-column: span 2;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 4px;
+  font-size: 13px;
+}
+
+.menu-row-icons .button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+/* Écrans larges : les menus profitent de la place. */
+@media (min-width: 900px) {
+  .overlay-bestiary .panel {
+    width: min(100%, 640px);
+  }
+}
+
+/* Le blanc des dispositifs se détache sur un fond teinté. */
+.build-card svg,
+.bestiary-card:not(.locked) svg,
+.sheet-counter > svg:first-child {
+  border-radius: 12px;
+  background: #e3ecf1;
+}
+
+/* Écran large : commandes groupées au centre, la carte garde les côtés. */
+@media (min-width: 900px) {
+  .hud-top,
+  .hud-bottom {
+    max-width: 760px;
+    margin-inline: auto;
+  }
 }

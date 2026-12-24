@@ -40,6 +40,19 @@ export interface MapScalingConfig {
   maxFactor: number;
 }
 
+/** Règles communes aux effets des dispositifs et des robots. */
+export interface EffectsConfig {
+  /** Répit (s) avant qu'un bouclier se recharge, et part rechargée par seconde. */
+  shieldDelay: number;
+  shieldRegen: number;
+  /** Après une immobilisation, le robot ne peut plus l'être pendant ce temps (s). */
+  stunImmunity: number;
+  /** Part des ralentissements, immobilisations et reculs à laquelle un boss résiste. */
+  bossResist: number;
+  /** Temps (s) qu'un robot met à se relever. */
+  reviveSeconds: number;
+}
+
 export interface WaveCompositionEntry {
   enemy: string;
   fromWave: number;
@@ -68,8 +81,10 @@ export interface WavesConfig {
   laneOffsetMax: number;
   /** Un boss arrive toutes les `bossEvery` vagues (à la fin de la vague). */
   bossEvery: number;
-  /** Identifiant de l'ennemi boss. */
-  boss: string;
+  /** Boss successifs (la liste recommence après le dernier). */
+  bosses: string[];
+  /** Types de robots différents au plus dans une vague : au-delà, un tirage ; un nouveau robot y est toujours. */
+  typesPerWave: number;
   composition: WaveCompositionEntry[];
 }
 
@@ -84,7 +99,36 @@ export interface EnemyConfig {
   baseDamage: number;
   /** Points de score, multipliés par le numéro de la vague. */
   score: number;
-  /** Ennemi qui apparaît à sa place quand il est neutralisé (boss). */
+  /** Boss : jauge toujours visible, résiste aux ralentissements et aux immobilisations (effects.bossResist). */
+  boss?: boolean;
+  /** Vole : hors d'atteinte des dispositifs `targets: "ground"`. */
+  flying?: boolean;
+  /** Part des dégâts arrêtée par le blindage (0,35 = 35 %), sauf dispositifs perforants. */
+  armor?: number;
+  /** Bouclier, en part des PV ; il se recharge après un répit (effects.shieldDelay). */
+  shield?: number;
+  /** Rend aux robots proches cette part de leurs PV par seconde. */
+  heal?: { range: number; rate: number };
+  /** Furtif : les dispositifs ne le voient qu'à cette part de leur portée (sauf radar). */
+  stealth?: number;
+  /** Vitesse multipliée sous la moitié des PV. */
+  sprint?: number;
+  slowImmune?: boolean;
+  /** Fabrique des robots en route : un toutes les `every` s, `max` au plus. */
+  spawn?: { enemy: string; every: number; max: number };
+  /** Fait un bond de `distance` m toutes les `every` s. */
+  blink?: { every: number; distance: number };
+  /** Se relève une fois, avec cette part de ses PV. */
+  revive?: number;
+  /** Crédits volés en atteignant la base. */
+  steal?: number;
+  /** Ralentit la cadence des dispositifs proches (0,4 = −40 %). */
+  jam?: { range: number; rate: number };
+  /** Accélère les robots proches (0,3 = +30 %). */
+  haste?: { range: number; factor: number };
+  /** Part des dégâts des rayons qu'il renvoie. */
+  beamResist?: number;
+  /** Robot qui apparaît à sa place quand il est neutralisé. */
   splitInto?: string;
   splitCount?: number;
 }
@@ -93,11 +137,15 @@ export interface EnemyConfig {
  * Mode d'action d'une tourelle :
  * - `projectile` : projectile à tête chercheuse (dégâts de zone si splashRadius > 0) ;
  * - `beam` : rayon instantané sur une cible ;
- * - `field` : champ permanent qui ralentit les virus à portée ;
- * - `chain` : décharge instantanée qui saute de virus en virus ;
- * - `support` : ne tire pas, renforce les dégâts des dispositifs à portée.
+ * - `field` : champ permanent qui ralentit les robots à portée ;
+ * - `chain` : décharge instantanée qui saute de robots en robots ;
+ * - `pulse` : onde qui touche d'un coup tous les robots à portée ;
+ * - `support` : ne tire pas, aide les dispositifs à portée (voir TowerSupport).
  */
-export type TowerAttack = 'projectile' | 'beam' | 'field' | 'chain' | 'support';
+export type TowerAttack = 'projectile' | 'beam' | 'field' | 'chain' | 'pulse' | 'support';
+
+/** Aide d'un `support` : dégâts ou portée des voisins, ou crédits gagnés sur les robots neutralisés à portée. */
+export type TowerSupport = 'damage' | 'range' | 'income';
 
 /** Gain par niveau d'amélioration (proportion de la valeur de base, ou points pour slow). */
 export interface TowerPerLevel {
@@ -131,12 +179,31 @@ export interface TowerConfig {
   projectileSpeed: number;
   /** Rayon d'éclatement (m) ; 0 = une seule cible. */
   splashRadius: number;
-  /** Ralentissement des virus dans le champ (0,4 = 40 % plus lents). */
+  /** Ralentissement des robots dans le champ (0,4 = 40 % plus lents). */
   slow: number;
   /** `chain` : nombre de sauts après la cible, distance maximale d'un saut (m), part des dégâts gardée à chaque saut. */
   chain?: { jumps: number; range: number; falloff: number };
-  /** `support` : dégâts ajoutés aux dispositifs à portée (0,2 = +20 %) ; seul le meilleur relais compte. */
+  /** `support` : nature de l'aide, et son importance (0,2 = +20 %) ; seul le meilleur de chaque sorte compte. */
+  support?: TowerSupport;
   boost?: number;
+  /** Seulement les robots au sol, ou seulement ceux qui volent ; absent : tous. */
+  targets?: 'ground' | 'air';
+  /** Cible la plus solide au lieu de la plus proche de la base. */
+  priority?: 'strong';
+  /** Part du blindage ignorée (1 = tout). */
+  pierce?: number;
+  /** Secondes d'immobilisation (effects.stunImmunity s de répit ensuite). */
+  stun?: number;
+  /** Recul infligé (m). */
+  knockback?: number;
+  /** Dégâts supplémentaires dans le temps : `factor` × les dégâts, répartis sur `seconds`. */
+  dot?: { factor: number; seconds: number };
+  /** Rayon qui monte en puissance sur la même cible : jusqu'à ×`max` en `seconds`. */
+  ramp?: { max: number; seconds: number };
+  /** Multiplicateur des dégâts sur les boucliers. */
+  shieldBonus?: number;
+  /** Révèle les robots furtifs à portée. */
+  reveal?: boolean;
   /** Condition de déblocage ; absente = disponible dès la première partie. */
   unlock?: UnlockConfig;
   perLevel: TowerPerLevel;
@@ -145,7 +212,7 @@ export interface TowerConfig {
 /** Niveau de difficulté d'une carte. */
 export interface DifficultyConfig {
   id: string;
-  /** Multiplicateurs des PV et de la vitesse des virus. */
+  /** Multiplicateurs des PV et de la vitesse des robots. */
   hp: number;
   speed: number;
   /** Multiplicateur des gemmes gagnées en fin de partie. */
@@ -172,6 +239,8 @@ export interface CareerConfig {
   stages: CareerStageConfig[];
   /** Croissance des PV par vague (remplace waves.hpGrowth : la numérotation va plus loin). */
   hpGrowth: number;
+  /** Boss d'une carrière (remplace waves.bosses). */
+  bosses: string[];
   /** Échecs pris en compte au plus pour le renfort (stages[].retryMoney). */
   retryMax: number;
   /** Longueur moyenne minimale des itinéraires (m) : les premières cartes sont petites. */
@@ -235,11 +304,14 @@ export interface OsmRulesConfig {
   /** Zone de jeu (m), centrée sur le lieu. */
   zoneWidth: number;
   zoneHeight: number;
+  /** Écran plus large que ce rapport largeur / hauteur : la zone prend sa forme, au plus `maxAspect`. */
+  wideFrom: number;
+  maxAspect: number;
   /** Décor dessiné autour de la zone (m). */
   decorMargin: number;
   /** Abords pris dans le réseau des rues (m) : liaisons par l'extérieur et rues d'entrée. */
   graphMargin: number;
-  /** Les virus apparaissent à cette distance avant d'entrer dans la carte (m). */
+  /** Les robots apparaissent à cette distance avant d'entrer dans la carte (m). */
   entryLead: number;
   /** Une extrémité de rue à moins de cette distance du bord est une entrée (m). */
   entryMargin: number;
@@ -362,7 +434,7 @@ export const STAT_IDS = [
   'calledWaves',
   'games',
   'victories',
-  'places',
+  'robots', 'places',
   'stars',
   'careerStages',
 ] as const;
@@ -383,6 +455,7 @@ export interface GameConfig {
   economy: EconomyConfig;
   score: ScoreConfig;
   mapScaling: MapScalingConfig;
+  effects: EffectsConfig;
   waves: WavesConfig;
   enemies: EnemyConfig[];
   towers: TowerConfig[];
@@ -458,11 +531,30 @@ export function validateConfig(config: GameConfig): string[] {
     nonNegative(e.score, `enemies.${e.id}.score`);
   }
   for (const e of config.enemies) {
+    ratio(e.armor ?? 0, `enemies.${e.id}.armor`);
+    ratio(e.stealth ?? 0, `enemies.${e.id}.stealth`);
+    ratio(e.jam?.rate ?? 0, `enemies.${e.id}.jam.rate`);
+    ratio(e.revive ?? 0, `enemies.${e.id}.revive`);
+    if (e.spawn) {
+      if (!enemyIds.has(e.spawn.enemy) || e.spawn.enemy === e.id) errors.push(`enemies.${e.id}.spawn invalide`);
+      positive(e.spawn.every, `enemies.${e.id}.spawn.every`);
+    }
+    if (e.blink) positive(e.blink.every, `enemies.${e.id}.blink.every`);
     if (e.splitInto === undefined) continue;
     if (!enemyIds.has(e.splitInto) || e.splitInto === e.id) errors.push(`enemies.${e.id}.splitInto invalide`);
     positive(e.splitCount ?? 0, `enemies.${e.id}.splitCount`);
   }
-  if (!enemyIds.has(w.boss)) errors.push(`waves.boss : ennemi inconnu ${w.boss}`);
+  for (const [name, list] of [['waves', w.bosses], ['career', config.career.bosses]] as const) {
+    if (list.length === 0) errors.push(`${name}.bosses est vide`);
+    for (const id of list) if (!enemyIds.has(id)) errors.push(`${name}.bosses : ennemi inconnu ${id}`);
+  }
+  positive(w.typesPerWave, 'waves.typesPerWave');
+  const fx = config.effects;
+  nonNegative(fx.shieldDelay, 'effects.shieldDelay');
+  positive(fx.shieldRegen, 'effects.shieldRegen');
+  nonNegative(fx.stunImmunity, 'effects.stunImmunity');
+  ratio(fx.bossResist, 'effects.bossResist');
+  nonNegative(fx.reviveSeconds, 'effects.reviveSeconds');
   if (w.composition.length === 0) errors.push('waves.composition est vide');
   for (const c of w.composition) {
     if (!enemyIds.has(c.enemy)) errors.push(`waves.composition : ennemi inconnu ${c.enemy}`);
@@ -488,7 +580,7 @@ export function validateConfig(config: GameConfig): string[] {
       ratio(t.slow + t.perLevel.slow * config.upgrades.maxLevel, `towers.${t.id}.slow au niveau maximal`);
     } else if (t.attack === 'support') {
       positive(t.boost ?? 0, `towers.${t.id}.boost`);
-    } else if (t.attack === 'projectile' || t.attack === 'beam' || t.attack === 'chain') {
+    } else if (t.attack === 'projectile' || t.attack === 'beam' || t.attack === 'chain' || t.attack === 'pulse') {
       positive(t.damage, `towers.${t.id}.damage`);
       positive(t.fireInterval, `towers.${t.id}.fireInterval`);
       if (t.attack === 'projectile') positive(t.projectileSpeed, `towers.${t.id}.projectileSpeed`);
@@ -545,9 +637,11 @@ export function validateConfig(config: GameConfig): string[] {
   const o = config.osm;
   positive(o.zoneWidth, 'osm.zoneWidth');
   positive(o.zoneHeight, 'osm.zoneHeight');
+  positive(o.wideFrom, 'osm.wideFrom');
+  if (!(o.maxAspect >= o.wideFrom)) errors.push('osm.maxAspect doit être >= wideFrom');
   positive(o.entryLead, 'osm.entryLead');
   if (!(o.graphMargin >= o.entryLead)) errors.push('osm.graphMargin doit être >= entryLead');
-  if (!(o.decorMargin >= o.entryLead)) errors.push('osm.decorMargin doit être >= entryLead (les virus marchent sur des rues dessinées)');
+  if (!(o.decorMargin >= o.entryLead)) errors.push('osm.decorMargin doit être >= entryLead (les robots marchent sur des rues dessinées)');
   positive(o.levelHeight, 'osm.levelHeight');
   for (const [kind, h] of Object.entries(o.defaultHeights)) positive(h, `osm.defaultHeights.${kind}`);
   ratio(o.gableMinRectangularity, 'osm.gableMinRectangularity');

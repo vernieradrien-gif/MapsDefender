@@ -21,7 +21,7 @@ describe('progression enregistrée', () => {
     expect(p.gems).toBe(42);
     expect(p.upgrades).toEqual({ degats: 2 });
     expect(Object.keys(p.records)).toEqual(['villagexpo']);
-    expect(p.settings).toEqual({ difficulty: 'normal', speedIndex: 1, mapId: 'fixed-demo', sound: true, vibration: true, tutorialDone: true });
+    expect(p.settings).toEqual({ difficulty: 'normal', speedIndex: 1, mapId: 'fixed-demo', sound: true, vibration: true, storySeen: false, tutorialDone: true });
     expect(p.ads.gamesToday).toBe(2);
   });
 
@@ -56,7 +56,7 @@ describe('progression enregistrée', () => {
   it('joueur de la version 1.0 : garde ses quatre dispositifs et retrouve ses étoiles', () => {
     const old = { version: 1, records: { villagexpo: { bestWave: 23, bestScore: 1, plays: 2, lastPlayed: '' } }, stats: { games: 2 } };
     const p = migrateProgress(old, 0);
-    expect(p.towers.sort()).toEqual(['laser', 'purificateur']);
+    expect(p.towers.sort()).toEqual(['cryo', 'laser']);
     expect(p.records.villagexpo!.stars).toEqual({ normal: 2 });
     expect(p.stats.stars).toBe(2);
     expect(migrateProgress({ version: 1 }, 0).towers).toEqual([]);

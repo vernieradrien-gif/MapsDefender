@@ -1,3 +1,4 @@
+import { shieldPath } from './sprites';
 import { Rng } from '../game/rng';
 import type { Area, Bounds, Building, EntryMarker, GameMap, Tree, Vec2 } from '../game/types';
 import { interiorPoint, isConvex, minimumBoundingRect, outwardNormal, polygonArea, signedArea } from '../geo/geometry';
@@ -295,7 +296,7 @@ export function entryScreen(cam: Camera, entry: EntryMarker, unit: number): { x:
   return { x: cam.sx(entry.x) + entry.dirX * 13 * unit, y: cam.sy(entry.y) + entry.dirY * 13 * unit };
 }
 
-/** Repère d'entrée des virus : disque rouge et flèche vers l'intérieur du quartier. */
+/** Repère d'entrée des robots : disque rouge et flèche vers l'intérieur du quartier. */
 function drawEntry(view: CityView, entry: EntryMarker): void {
   const { ctx, cam, unit } = view;
   const { x, y } = entryScreen(cam, entry, unit);
@@ -653,18 +654,22 @@ function drawFlatRoof(view: CityView, b: Building, look: BuildingLook): void {
     ctx.lineWidth = Math.max(1, 0.5 * cam.scale);
     ctx.stroke();
   }
-  if (look.base) drawCross(view, center, b.height, Math.sqrt(polygonArea(b.footprint)) * 0.22);
+  if (look.base) drawEmblem(view, center, b.height, Math.sqrt(polygonArea(b.footprint)) * 0.22);
 }
 
-/** Croix sanitaire sur le toit de la base. */
-function drawCross(view: CityView, at: Vec2, height: number, size: number): void {
+/** Bouclier sur le toit du centre de contrôle. */
+function drawEmblem(view: CityView, at: Vec2, height: number, size: number): void {
   const { ctx, cam } = view;
   const s = Math.max(3, Math.min(size, 7)) * cam.scale;
   const x = cam.sx(at.x);
   const y = cam.sy(at.y) - liftPx(cam, height);
-  ctx.fillStyle = theme.base.cross;
-  ctx.fillRect(x - s * 0.3, y - s, s * 0.6, s * 2);
-  ctx.fillRect(x - s, y - s * 0.3, s * 2, s * 0.6);
+  ctx.fillStyle = theme.base.emblem;
+  shieldPath(ctx, x, y, s);
+  ctx.fill();
+  ctx.fillStyle = theme.base.roof;
+  ctx.beginPath();
+  ctx.arc(x, y, s * 0.32, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawGableRoof(view: CityView, b: Building, look: BuildingLook, orientation: number): void {

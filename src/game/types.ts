@@ -15,7 +15,7 @@ export interface Bounds {
   maxY: number;
 }
 
-/** Itinéraire suivi par les virus : de l'entrée (premier point) à la base (dernier point). */
+/** Itinéraire suivi par les robots : de l'entrée (premier point) à la base (dernier point). */
 export interface MapPath {
   id: string;
   points: Vec2[];
@@ -75,14 +75,14 @@ export interface Tree {
   palette: number;
 }
 
-/** Rue (empruntée ou non par les virus). */
+/** Rue (empruntée ou non par les robots). */
 export interface Street {
   points: Vec2[];
   /** Largeur de la chaussée (m). */
   width: number;
 }
 
-/** Entrée des virus : début d'un ou plusieurs itinéraires, avec la direction vers l'intérieur. */
+/** Entrée des robots : début d'un ou plusieurs itinéraires, avec la direction vers l'intérieur. */
 export interface EntryMarker {
   x: number;
   y: number;
@@ -98,12 +98,12 @@ export interface GameMap {
   seed: number;
   /** Zone à afficher à l'écran. */
   bounds: Bounds;
-  /** Itinéraires des virus : ils convergent tous vers la base. */
+  /** Itinéraires des robots : ils convergent tous vers la base. */
   paths: MapPath[];
-  /** Entrées des virus (une par rue qui entre dans le quartier). */
+  /** Entrées des robots (une par rue qui entre dans le quartier). */
   entries: EntryMarker[];
   slots: TowerSlot[];
-  /** Point de la rue où les virus atteignent la base. */
+  /** Point de la rue où les robots atteignent la base. */
   base: Vec2;
   /** Bâtiment à protéger (null : un bâtiment générique est dessiné au point de base). */
   baseBuildingId: number | null;

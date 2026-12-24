@@ -3,6 +3,8 @@ import { emptyStats, type PlayerStats } from '../game/achievements';
 import { newCareer, type CareerProgress } from '../game/career';
 import { countStars, starsFor, type StarRecord } from '../game/difficulty';
 import type { CarriedTower, GameSnapshot } from '../game/game';
+import type { RobotRecords } from '../game/bestiary';
+import { currentId } from '../game/legacy';
 import type { UpgradeLevels } from '../game/progression';
 import { readJSON, removeKey, writeJSON } from './index';
 
@@ -44,6 +46,8 @@ export interface Settings {
   mapId: string;
   sound: boolean;
   vibration: boolean;
+  /** L'histoire du début a été lue (ou passée). */
+  storySeen: boolean;
   /** Le tutoriel de la première partie est terminé ou passé. */
   tutorialDone: boolean;
 }
@@ -60,6 +64,8 @@ export interface Progress {
   /** Dispositifs débloqués (en plus de ceux du départ). */
   towers: string[];
   careers: CareerEntry[];
+  /** Bestiaire : robots rencontrés et nombre neutralisé. */
+  robots: RobotRecords;
   settings: Settings;
   /**
    * Rythme des interstitiels (dernier affiché en ms, parties du jour) et
@@ -90,7 +96,8 @@ export function defaultProgress(): Progress {
     achievements: [],
     towers: [],
     careers: [],
-    settings: { difficulty: 'normal', speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, tutorialDone: false },
+    robots: {},
+    settings: { difficulty: 'normal', speedIndex: 0, mapId: 'villagexpo', sound: true, vibration: true, storySeen: false, tutorialDone: false },
     ads: { lastInterstitialAt: 0, day: '', gamesToday: 0, dailyDay: '', dailyCount: 0 },
   };
 }
@@ -130,6 +137,7 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
     }
   }
   p.careers = Array.isArray(raw.careers) ? raw.careers.map(readCareer).filter((c) => c !== null) : [];
+  if (isRecord(raw.robots)) for (const [id, n] of Object.entries(raw.robots)) p.robots[id] = Math.max(0, Math.floor(num(n, 0)));
   readStats(p, raw);
   readTowers(p, raw);
   if (isRecord(raw.settings)) {
@@ -138,6 +146,7 @@ export function migrateProgress(raw: unknown, legacySpeedIndex?: unknown): Progr
     p.settings.mapId = str(raw.settings.mapId, p.settings.mapId);
     p.settings.sound = raw.settings.sound !== false;
     p.settings.vibration = raw.settings.vibration !== false;
+    p.settings.storySeen = raw.settings.storySeen === true;
     p.settings.tutorialDone = raw.settings.tutorialDone === true;
   }
   if (isRecord(raw.ads)) {
@@ -177,7 +186,7 @@ function readCareer(raw: unknown): CareerEntry | null {
   progress.stage = Math.min(radii.length, Math.max(0, Math.floor(num(raw.progress.stage, 0))));
   progress.failures = Math.max(0, Math.floor(num(raw.progress.failures, 0)));
   progress.money = Math.max(0, Math.floor(num(raw.progress.money, 0)));
-  progress.towers = Array.isArray(raw.progress.towers) ? raw.progress.towers.filter(isCarriedTower) : [];
+  progress.towers = Array.isArray(raw.progress.towers) ? raw.progress.towers.filter(isCarriedTower).map((tower) => ({ ...tower, type: currentId(tower.type) })) : [];
   return {
     id: raw.id,
     name: str(raw.name, raw.id),
@@ -199,13 +208,13 @@ const isCarriedTower = (v: unknown): v is CarriedTower =>
 
 /**
  * Dispositifs débloqués. Avant la version 1.1, tout le monde avait le
- * Purificateur et le Laser : un joueur qui a déjà joué les garde.
+ * ralentisseur et le laser : un joueur qui a déjà joué les garde.
  */
 function readTowers(p: Progress, raw: Record<string, unknown>): void {
   if (Array.isArray(raw.towers)) {
-    p.towers = [...new Set(raw.towers.filter((id): id is string => typeof id === 'string'))];
+    p.towers = [...new Set(raw.towers.filter((id): id is string => typeof id === 'string').map(currentId))];
   } else if (p.stats.games > 0) {
-    p.towers = loadConfig().towers.filter((t) => t.unlock?.stat === 'bestWave').map((t) => t.id);
+    p.towers = ['cryo', 'laser'];
   }
 }
 
@@ -294,10 +303,10 @@ const fromBase64Url = (code: string) => {
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
 };
 
-/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records, succès, dispositifs, carrières). */
+/** Code texte à recopier sur un autre appareil (gemmes, améliorations, records, succès, dispositifs, carrières, bestiaire). */
 export function exportProgress(p: Progress): string {
-  const { gems, upgrades, records, stats, achievements, towers, careers } = p;
-  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records, stats, achievements, towers, careers }));
+  const { gems, upgrades, records, stats, achievements, towers, careers, robots } = p;
+  const body = toBase64Url(JSON.stringify({ version: p.version, gems, upgrades, records, stats, achievements, towers, careers, robots }));
   return `${CODE_PREFIX}.${body}.${checksum(body)}`;
 }
 
@@ -317,7 +326,23 @@ export function importProgress(code: string, current: Progress): Progress | null
 
 export function loadSavedGame(): SavedGame | null {
   const saved = readJSON<SavedGame | null>(SAVE_KEY, null);
-  return saved && isRecord(saved.snapshot) && saved.snapshot.version === 2 ? saved : null;
+  if (!saved || !isRecord(saved.snapshot)) return null;
+  const snapshot = currentSnapshot(saved.snapshot);
+  return snapshot ? { ...saved, snapshot } : null;
+}
+
+/** Sauvegarde au format actuel ; celles des versions 1.0 et 1.1 (format 2) ont d'autres identifiants. */
+function currentSnapshot(snapshot: Omit<GameSnapshot, 'version'> & { version: number }): GameSnapshot | null {
+  if (snapshot.version === 3) return { ...snapshot, version: 3 };
+  if (snapshot.version !== 2) return null;
+  return {
+    ...snapshot,
+    version: 3,
+    towers: snapshot.towers.map((tower) => ({ ...tower, type: currentId(tower.type) })),
+    enemies: snapshot.enemies.map((e) => ({ ...e, type: currentId(e.type) })),
+    projectiles: snapshot.projectiles.map((shot) => ({ ...shot, towerType: currentId(shot.towerType) })),
+    waves: snapshot.waves.map((w) => ({ ...w, queue: w.queue.map(currentId) })),
+  };
 }
 
 export function saveGame(snapshot: GameSnapshot, now: number, awarded?: SavedGame['awarded']): void {

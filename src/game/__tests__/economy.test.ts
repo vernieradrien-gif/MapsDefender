@@ -17,10 +17,10 @@ describe('économie', () => {
     expect(canAfford(99, 100)).toBe(false);
   });
 
-  it('le score des virus neutralisés augmente avec la vague', () => {
-    const virus = config.enemies.find((e) => e.id === 'virus')!;
-    expect(killScore(virus, 1)).toBe(virus.score);
-    expect(killScore(virus, 5)).toBe(virus.score * 5);
+  it('le score des robots neutralisés augmente avec la vague', () => {
+    const robots = config.enemies.find((e) => e.id === 'rouleur')!;
+    expect(killScore(robots, 1)).toBe(robots.score);
+    expect(killScore(robots, 5)).toBe(robots.score * 5);
     expect(waveClearScore(3, config.score)).toBe(config.score.perWaveCleared * 3);
   });
 

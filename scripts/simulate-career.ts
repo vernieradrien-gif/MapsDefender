@@ -5,6 +5,8 @@
 //   npm run simulate-career                       # 2 quartiers imaginaires
 //   npm run simulate-career -- --place lyon       # un vrai lieu gardé en cache
 //   npm run simulate-career -- --upgrades 0.5     # joueur à moitié équipé
+//   npm run simulate-career -- --towers all       # tous les dispositifs débloqués
+//   npm run simulate-career -- --growth 1.09      # essai d'une autre montée des PV
 
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
@@ -18,15 +20,17 @@ function option(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
 }
-const config = loadConfig();
+const config = structuredClone(loadConfig());
 const place = option('place', '');
 const share = Number(option('upgrades', '0'));
 const only = option('player', '');
+// Essai d'un autre réglage sans toucher à balance.json.
+config.career.hpGrowth = Number(option('growth', String(config.career.hpGrowth)));
 const bonuses = bonusesFrom(
   Object.fromEntries(config.progression.upgrades.map((u) => [u.id, Math.round(u.maxLevel * share)])),
   config.progression,
 );
-const unlocked = config.towers.filter((t) => option('towers', 'base') === 'all' || t.unlock?.stat !== 'stars').map((t) => t.id);
+const unlocked = config.towers.filter((t) => option('towers', 'base') === 'all' || !t.unlock || (t.unlock.stat === 'bestWave' && t.unlock.goal <= 10)).map((t) => t.id);
 
 const requests: CareerRequest[] = [];
 if (place) {
@@ -61,7 +65,7 @@ for (const request of requests) {
         if (calls++ % 2 === 0) act();
       });
       if (played.victory) {
-        cells.push(`${stages[career.stage]!.radius} m : ${attempts} essai(s), ${start}→${game.towers.length} disp., ${played.baseHp} PV, ${game.money} cr., ${Math.round(played.seconds / 60)} min, ${played.maxEnemies} virus max`);
+        cells.push(`${stages[career.stage]!.radius} m : ${attempts} essai(s), ${start}→${game.towers.length} disp., ${played.baseHp} PV, ${game.money} cr., ${Math.round(played.seconds / 60)} min, ${played.maxEnemies} robots max`);
         career = afterSuccess(career, game);
         attempts = 1;
       } else {

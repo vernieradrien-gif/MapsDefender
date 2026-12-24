@@ -2,7 +2,7 @@ import type { BuyCheck } from '../game/progression';
 import { formatNumber, t } from '../i18n';
 import type { MapRecord } from '../storage/progress';
 import { el, escapeHtml } from './dom';
-import { icons, towerIcon, viruses } from './icons';
+import { icons, mascots, towerIcon } from './icons';
 import { armConfirm, Overlay, starRow } from './screens';
 
 // Écrans de menu (§ 5) : accueil, améliorations permanentes, paramètres, aide.
@@ -39,8 +39,8 @@ export interface HomeInfo {
   /** Gemmes offertes contre une pub : nombre de fois restantes aujourd'hui. */
   daily: { gems: number; left: number };
   achievements: { done: number; total: number };
-  /** Le joueur a déjà joué : l'accroche laisse la place. */
-  returning: boolean;
+  /** Robots rencontrés, sur le total. */
+  robots: { seen: number; total: number };
   /** Partie sauvegardée à reprendre, ou null. */
   saved: { mapName: string; wave: number } | null;
   debugMoney: number | null;
@@ -57,6 +57,7 @@ export interface HomeHandlers {
   onDifficulty(id: string): void;
   onCareer(): void;
   onUpgrades(): void;
+  onBestiary(): void;
   onAchievements(): void;
   onDailyGems(): void;
   onSettings(): void;
@@ -142,18 +143,12 @@ export class HomeScreen extends Overlay {
     header.insertAdjacentHTML('beforeend', gemsBadge(info.gems));
     this.content.append(
       header,
-      el('div', 'mascots', viruses.map((m, i) => `<span class="mascot mascot-${i}">${m}</span>`).join('')),
+      el('div', 'mascots', mascots().map((m, i) => `<span class="mascot mascot-${i}">${m}</span>`).join('')),
       el('h1', 'title', escapeHtml(t('app.title'))),
     );
-    if (!info.returning) this.content.append(el('p', 'tagline', escapeHtml(t('app.tagline'))));
+    this.content.append(el('p', 'tagline small', escapeHtml(t('app.tagline'))));
     if (info.fallback) this.content.append(el('p', 'fallback-note', escapeHtml(t('start.fallback'))));
 
-    this.content.append(
-      mapList(info.maps, info.selectedMapId, h.onSelectMap),
-      button(t('home.otherPlace'), 'button-secondary button-place', h.onOtherPlace, icons.pin),
-      difficultyRow(info, h.onDifficulty),
-      el('p', 'difficulty-note', escapeHtml(info.difficultyNote)),
-    );
     const career = button(t('home.career'), 'button-secondary button-wide button-career', h.onCareer, icons.expand);
     career.append(el('small', '', escapeHtml(info.career ? t('home.careerDetail', info.career) : t('home.careerIntro'))));
 
@@ -168,12 +163,26 @@ export class HomeScreen extends Overlay {
       armConfirm(fresh, t('home.newGameConfirm'), h.onPlay);
       this.content.append(resume, fresh);
     } else {
-      this.content.append(button(t('start.play'), 'button-primary button-large button-wide', h.onPlay, icons.play));
+      // Le bouton dit ce qui va se jouer : la carte et la difficulté choisies plus bas.
+      const play = button(t('start.play'), 'button-primary button-large button-wide button-resume', h.onPlay);
+      const map = info.maps.find((m) => m.id === info.selectedMapId)?.name ?? '';
+      const difficulty = info.difficulties.find((d) => d.id === info.difficulty)?.name ?? '';
+      play.append(el('small', '', escapeHtml(t('home.playDetail', { map, difficulty }))));
+      this.content.append(play);
     }
-    this.content.append(career);
+    this.content.append(
+      career,
+      el('h3', 'menu-subtitle', escapeHtml(t('home.map'))),
+      mapList(info.maps, info.selectedMapId, h.onSelectMap),
+      button(t('home.otherPlace'), 'button-secondary button-place', h.onOtherPlace, icons.pin),
+      el('h3', 'menu-subtitle', escapeHtml(t('home.difficulty'))),
+      difficultyRow(info, h.onDifficulty),
+      el('p', 'difficulty-note', escapeHtml(info.difficultyNote)),
+    );
     const row = el('div', 'menu-row menu-row-icons');
     const { done, total } = info.achievements;
     row.append(
+      button(t('home.bestiary', info.robots), 'button-secondary', h.onBestiary, icons.book),
       button(t('home.achievements', { done, total }), 'button-secondary', h.onAchievements, icons.trophy),
       button(t('home.upgrades'), 'button-secondary', h.onUpgrades, icons.gem),
       button(t('home.settings'), 'button-secondary', h.onSettings, icons.gear),
@@ -195,30 +204,6 @@ export interface UpgradeView {
   requires: string | null;
 }
 
-/** Dispositif à débloquer (ou déjà débloqué). */
-export interface TowerUnlockView {
-  id: string;
-  name: string;
-  role: string;
-  /** Condition et avancement ; null si le dispositif est disponible. */
-  goal: { text: string; value: number; goal: number } | null;
-}
-
-/** Carte d'un dispositif : son rôle, puis ce qu'il reste à faire pour l'avoir. */
-function towerUnlockCard(tower: TowerUnlockView): HTMLElement {
-  const g = tower.goal;
-  return el(
-    'div',
-    `upgrade-card tower-unlock${g ? ' locked' : ''}`,
-    `${towerIcon(tower.id)}<div class="upgrade-text"><strong>${escapeHtml(tower.name)}</strong><span>${escapeHtml(tower.role)}</span>` +
-      (g
-        ? `<small>${escapeHtml(g.text)}</small><span class="achievement-bar" aria-hidden="true"><i style="width:${Math.floor((g.value / g.goal) * 100)}%"></i></span>` +
-          `<small>${escapeHtml(t('achievements.progress', { value: g.value, goal: g.goal }))}</small>`
-        : `<span class="achievement-done">${escapeHtml(t('towers.available'))}</span>`) +
-      `</div>${g ? `<span class="tower-lock">${icons.lock}</span>` : icons.check}`,
-  );
-}
-
 export class UpgradesScreen extends Overlay {
   private readonly content: HTMLElement;
 
@@ -231,7 +216,7 @@ export class UpgradesScreen extends Overlay {
     this.panel.append(this.content);
   }
 
-  update(gems: number, upgrades: UpgradeView[], towers: TowerUnlockView[]): void {
+  update(gems: number, upgrades: UpgradeView[]): void {
     this.content.replaceChildren(
       el('div', 'home-header', gemsBadge(gems)),
       el('h2', 'title', escapeHtml(t('upgrades.title'))),
@@ -255,11 +240,6 @@ export class UpgradesScreen extends Overlay {
       card.append(buy);
       this.content.append(card);
     }
-    this.content.append(
-      el('h3', 'menu-subtitle', escapeHtml(t('towers.title'))),
-      el('p', 'tagline small', escapeHtml(t('towers.intro'))),
-      ...towers.map(towerUnlockCard),
-    );
     this.content.append(button(t('menu.back'), 'button-secondary menu-back', this.handlers.onBack));
   }
 }
@@ -369,7 +349,7 @@ export interface HelpTower {
 }
 
 export class HelpScreen extends Overlay {
-  constructor(parent: HTMLElement, towers: HelpTower[], onBack: () => void) {
+  constructor(parent: HTMLElement, towers: HelpTower[], onStory: () => void, onBack: () => void) {
     super(parent, 'overlay-menu');
     const step = (icon: string, key: string) =>
       `<li><span class="step-icon">${icon}</span><span>${escapeHtml(t(key))}</span></li>`;
@@ -382,6 +362,8 @@ export class HelpScreen extends Overlay {
         step(icons.marker, 'start.step1') +
           step(icons.entry, 'start.step2') +
           step(icons.base, 'start.step3') +
+          step(icons.next, 'help.preview') +
+          step(icons.book, 'help.bestiary') +
           step(icons.zoomIn, 'help.zoom') +
           step(icons.star, 'help.stars') +
           step(icons.expand, 'help.career') +
@@ -398,6 +380,7 @@ export class HelpScreen extends Overlay {
           )
           .join(''),
       ),
+      button(t('help.story'), 'button-secondary button-wide', onStory, icons.book),
       button(t('menu.back'), 'button-secondary menu-back', onBack),
     );
     this.panel.append(content);

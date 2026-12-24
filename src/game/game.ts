@@ -1,4 +1,4 @@
-import type { DifficultyConfig, EnemyConfig, GameConfig, TowerConfig } from '../config';
+import type { DifficultyConfig, EnemyConfig, GameConfig, TowerConfig, TowerSupport } from '../config';
 import { canAfford, killScore, victoryScore, waveBonus, waveClearScore } from './economy';
 import type { GameEvent } from './events';
 import { PreparedPath, type PathSample } from './path';
@@ -8,12 +8,12 @@ import { NO_BONUSES, type GameBonuses } from './progression';
 import { candidatesInRadius, selectTarget } from './targeting';
 import { heightBonus, sellValue, towerStats, upgradeCost } from './towers';
 import type { GameMap, TowerSlot } from './types';
-import { buildWavePlan, scaledHp } from './waves';
+import { bossOf, buildWavePlan, scaledHp } from './waves';
 
 export type GamePhase = 'running' | 'victory' | 'defeat';
 
 /** Dispositif que l'amélioration permanente « offert » rend gratuit. */
-const FREE_TOWER = 'pulverisateur';
+const FREE_TOWER = 'impulseur';
 
 export type PlaceTowerResult =
   | 'ok'
@@ -54,6 +54,23 @@ export interface Enemy {
   maxHp: number;
   /** Ralentissement subi à ce pas (0 = aucun, 0,4 = 40 % plus lent). */
   slow: number;
+  /** Accélération donnée par un robot proche (0,3 = +30 %). */
+  haste: number;
+  /** Bouclier restant et maximal ; secondes avant qu'il se recharge. */
+  shield: number;
+  maxShield: number;
+  shieldWait: number;
+  /** Immobilisé encore ce temps (s) ; répit restant avant de pouvoir l'être à nouveau. */
+  stunned: number;
+  stunWait: number;
+  /** Piratage en cours : dégâts par seconde et durée restante. */
+  dot: { dps: number; left: number };
+  /** Vu par un radar (furtifs). */
+  revealed: boolean;
+  /** Horloge de ses capacités (fabrication, bond) ; robots déjà fabriqués ; s'est déjà relevé. */
+  timer: number;
+  spawned: number;
+  revived: boolean;
   x: number;
   y: number;
   /** Position au pas précédent (interpolation du rendu). */
@@ -84,11 +101,17 @@ export interface Tower {
   /** Renfort donné aux voisins (relais), et renfort reçu du meilleur relais à portée (compris dans `damage`). */
   boost: number;
   boosted: number;
+  /** Portée ajoutée par un radar (comprise dans `range`). */
+  rangeBoosted: number;
+  /** Part de cadence perdue à cause d'un robot brouilleur. */
+  jammed: number;
+  /** Secondes de tir continu sur la même cible (rayon qui monte en puissance). */
+  focus: number;
   /** Secondes avant le prochain tir possible. */
   cooldown: number;
   /** Orientation de la tourelle (radians). */
   angle: number;
-  /** Virus visé ; pour un champ, 0 tant qu'au moins un virus s'y trouve. */
+  /** Robot visé ; pour un champ, 0 tant qu'au moins un robot s'y trouve. */
   targetId: number | null;
 }
 
@@ -112,7 +135,30 @@ export interface Projectile {
   alive: boolean;
 }
 
-/** Partie sauvegardée (données simples, JSON). */
+/** État de départ d'un robot, avant sa mise en place sur l'itinéraire. */
+const freshState = (config: EnemyConfig, maxHp: number) => ({
+  remaining: 0,
+  slow: 0,
+  haste: 0,
+  shield: maxHp * (config.shield ?? 0),
+  maxShield: maxHp * (config.shield ?? 0),
+  shieldWait: 0,
+  stunned: 0,
+  stunWait: 0,
+  dot: { dps: 0, left: 0 },
+  revealed: false,
+  timer: 0,
+  spawned: 0,
+  revived: false,
+  x: 0,
+  y: 0,
+  prevX: 0,
+  prevY: 0,
+  dirX: 1,
+  dirY: 0,
+  alive: true,
+});
+
 /**
  * Empreinte d'une carte : nombre d'emplacements et d'itinéraires, position de
  * la base. Une sauvegarde faite sur une autre version de la carte (base
@@ -122,8 +168,11 @@ export function mapSignature(map: GameMap): string {
   return `${map.slots.length}:${map.paths.length}:${map.baseBuildingId ?? '-'}:${Math.round(map.base.x)},${Math.round(map.base.y)}`;
 }
 
+/** Partie sauvegardée (données simples, JSON). */
 export interface GameSnapshot {
-  version: 2;
+  version: 3;
+  /** Graine des vagues (absente des sauvegardes d'avant la version 1.2). */
+  seed?: number;
   mapId: string;
   mapSignature: string;
   mapFactor: number;
@@ -154,11 +203,14 @@ export interface GameSnapshot {
   lastWave?: number;
   endless?: boolean;
   baseMaxHp?: number;
-  towers: { id: number; type: string; slotId: number; level: number; invested: number; cooldown: number; angle: number }[];
-  enemies: { id: number; type: string; wave: number; pathIndex: number; distance: number; offset: number; hp: number; maxHp: number }[];
+  towers: { id: number; type: string; slotId: number; level: number; invested: number; cooldown: number; angle: number; focus?: number; targetId?: number | null }[];
+  enemies: { id: number; type: string; wave: number; pathIndex: number; distance: number; offset: number; hp: number; maxHp: number; state?: EnemyState }[];
   projectiles: Omit<Projectile, 'prevX' | 'prevY' | 'alive'>[];
   waves: ActiveWave[];
 }
+
+/** Effets en cours sur un robot, gardés dans une sauvegarde. */
+type EnemyState = Pick<Enemy, 'shield' | 'shieldWait' | 'stunned' | 'stunWait' | 'dot' | 'timer' | 'spawned' | 'revived'>;
 
 interface ActiveWave {
   number: number;
@@ -204,9 +256,10 @@ export class Game {
   readonly paths: readonly PreparedPath[];
   readonly totalWaves: number;
   readonly baseMaxHp: number;
-  /** Facteur de carte : multiplie le nombre de virus par vague et l'argent de départ. */
+  /** Facteur de carte : multiplie le nombre de robots par vague et l'argent de départ. */
   readonly mapFactor: number;
   readonly startMoney: number;
+  private readonly seed: number;
   readonly bonuses: GameBonuses;
   readonly mode: GameMode;
   readonly difficulty: DifficultyConfig;
@@ -248,7 +301,7 @@ export class Game {
   private _lastSupplyWave: number | null = null;
   private _repairs = 0;
   private _damageTaken = 0;
-  /** Virus qui a fait tomber la base : sa vague sera soldée si la partie continue. */
+  /** Robots qui a fait tomber la base : sa vague sera soldée si la partie continue. */
   private pendingResolve: Enemy | null = null;
   private readonly sample: PathSample = { x: 0, y: 0, dirX: 1, dirY: 0 };
 
@@ -270,7 +323,8 @@ export class Game {
     this._freeTowers = this.bonuses.freeTowers;
     this._money = this.startMoney;
     this._countdown = options.prepSeconds ?? config.waves.prepSeconds;
-    this.rng = new Rng(options.seed ?? map.seed);
+    this.seed = options.seed ?? map.seed;
+    this.rng = new Rng(this.seed);
     for (const e of config.enemies) this.enemyConfigs.set(e.id, e);
     for (const t of config.towers) this.towerConfigs.set(t.id, t);
     for (const s of map.slots) this.slotsById.set(s.id, s);
@@ -327,6 +381,15 @@ export class Game {
     return this._phase !== 'running';
   }
 
+  /** Robots de la prochaine vague (type → nombre), dans l'ordre d'importance ; vide s'il n'y en a plus. */
+  nextWave(): Map<string, number> {
+    const counts = new Map<string, number>();
+    if (!this.hasMoreWaves) return counts;
+    const { enemies } = buildWavePlan(this._wavesLaunched + 1, this.config.waves, this.seed, this.mapFactor);
+    for (const id of enemies) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return new Map([...counts].sort((a, b) => b[1] - a[1]));
+  }
+
   towerAt(slotId: number): Tower | undefined {
     return this.towerBySlot.get(slotId);
   }
@@ -335,12 +398,12 @@ export class Game {
     return this.towerById.get(id);
   }
 
-  /** Pulvérisateurs encore offerts (amélioration permanente). */
+  /** Impulseurs encore offerts (amélioration permanente). */
   get freeTowers(): number {
     return this._freeTowers;
   }
 
-  /** Prix réel d'un dispositif : 0 pour un Pulvérisateur offert. */
+  /** Prix réel d'un dispositif : 0 pour un Impulseur offert. */
   costOf(towerId: string): number {
     const config = this.towerConfigs.get(towerId);
     if (!config) return Infinity;
@@ -351,7 +414,7 @@ export class Game {
     return this._boostedWave;
   }
 
-  /** Plus aucun virus en jeu ni à venir dans la vague en cours. */
+  /** Plus aucun robots en jeu ni à venir dans la vague en cours. */
   get isCalm(): boolean {
     return this.activeWaves.length === 0 && this.enemies.length === 0;
   }
@@ -381,7 +444,8 @@ export class Game {
   /** Caractéristiques qu'aurait la tourelle après la prochaine amélioration. */
   nextLevelStats(tower: Tower) {
     if (tower.level >= this.config.upgrades.maxLevel) return null;
-    return towerStats(tower.config, tower.level + 1, tower.heightBonus, this.bonuses);
+    const stats = towerStats(tower.config, tower.level + 1, tower.heightBonus, this.bonuses);
+    return { ...stats, range: stats.range * (1 + tower.rangeBoosted) };
   }
 
   sellValue(tower: Tower): number {
@@ -430,6 +494,9 @@ export class Game {
       heightBonus: bonus,
       ...towerStats(config, t.level, bonus, this.bonuses),
       boosted: 0,
+      rangeBoosted: 0,
+      jammed: 0,
+      focus: 0,
       cooldown: t.cooldown,
       angle: t.angle,
       targetId: null,
@@ -440,19 +507,24 @@ export class Game {
     return tower;
   }
 
-  /** Renfort des relais : le meilleur à portée, sans cumul (après une pose, une amélioration ou une vente). */
+  /** Meilleure aide de cette sorte en ce point (0 = aucune). */
+  private supportAt(kind: TowerSupport, x: number, y: number): number {
+    let best = 0;
+    for (const t of this.towers) {
+      if (t.config.support === kind && t.boost > best && Math.hypot(t.x - x, t.y - y) <= t.range) best = t.boost;
+    }
+    return best;
+  }
+
+  /** Renfort des relais et des radars : le meilleur à portée, sans cumul (après une pose, une amélioration ou une vente). */
   private refreshBoosts(): void {
-    const relays = this.towers.filter((t) => t.config.attack === 'support');
     for (const tower of this.towers) {
-      let best = 0;
-      if (tower.config.attack !== 'support' && tower.config.damage > 0) {
-        for (const r of relays) {
-          if (r.boost > best && Math.hypot(r.x - tower.x, r.y - tower.y) <= r.range) best = r.boost;
-        }
-      }
-      if (best === tower.boosted) continue;
-      tower.boosted = best;
-      tower.damage = towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses).damage * (1 + best);
+      if (tower.config.attack === 'support') continue;
+      const boosted = tower.config.damage > 0 ? this.supportAt('damage', tower.x, tower.y) : 0;
+      const rangeBoosted = this.supportAt('range', tower.x, tower.y);
+      if (boosted === tower.boosted && rangeBoosted === tower.rangeBoosted) continue;
+      const stats = towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses);
+      Object.assign(tower, { boosted, rangeBoosted, damage: stats.damage * (1 + boosted), range: stats.range * (1 + rangeBoosted) });
     }
   }
 
@@ -465,7 +537,10 @@ export class Game {
     const pads = this.map.slots.filter((s) => s.buildingId === null);
     for (const c of carried) {
       const config = this.towerConfigs.get(c.type);
-      const slot = c.buildingId !== null ? roofs.get(c.buildingId) : pads.find((s) => Math.hypot(s.x - c.x, s.y - c.y) < 1);
+      const near = (s: TowerSlot | undefined) => s !== undefined && Math.hypot(s.x - c.x, s.y - c.y) < 1;
+      const roof = c.buildingId === null ? undefined : roofs.get(c.buildingId);
+      // Cartes refaites entre-temps (autre forme d'écran) : les bâtiments ont changé de numéro, pas de place.
+      const slot = near(roof) ? roof : c.buildingId === null ? pads.find(near) : this.map.slots.find((s) => s.kind === 'roof' && near(s));
       if (config && slot && !this.towerBySlot.has(slot.id)) {
         this.addTower({ id: this.nextId++, config, slot, level: c.level, invested: c.invested, cooldown: 0, angle: -Math.PI / 2 });
       } else this._money += c.invested;
@@ -520,7 +595,7 @@ export class Game {
     this._money -= cost;
     tower.level++;
     tower.invested += cost;
-    Object.assign(tower, towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses), { boosted: 0 });
+    Object.assign(tower, towerStats(tower.config, tower.level, tower.heightBonus, this.bonuses), { boosted: 0, rangeBoosted: 0 });
     this.refreshBoosts();
     this.events.push({ type: 'towerUpgraded', towerId, level: tower.level, cost });
     return 'ok';
@@ -645,7 +720,8 @@ export class Game {
   /** État complet de la partie, en données simples (sauvegarde à chaque fin de vague). */
   snapshot(): GameSnapshot {
     return {
-      version: 2,
+      version: 3,
+      seed: this.seed,
       mapId: this.map.id,
       mapSignature: mapSignature(this.map),
       mapFactor: this.mapFactor,
@@ -682,6 +758,8 @@ export class Game {
         invested: t.invested,
         cooldown: t.cooldown,
         angle: t.angle,
+        focus: t.focus,
+        targetId: t.targetId,
       })),
       enemies: this.enemies
         .filter((e) => e.alive)
@@ -694,6 +772,16 @@ export class Game {
           offset: e.offset,
           hp: e.hp,
           maxHp: e.maxHp,
+          state: {
+            shield: e.shield,
+            shieldWait: e.shieldWait,
+            stunned: e.stunned,
+            stunWait: e.stunWait,
+            dot: { ...e.dot },
+            timer: e.timer,
+            spawned: e.spawned,
+            revived: e.revived,
+          },
         })),
       projectiles: this.projectiles
         .filter((p) => p.alive)
@@ -704,12 +792,13 @@ export class Game {
 
   /** Reprend une partie sauvegardée sur la même carte. */
   static restore(map: GameMap, config: GameConfig, snap: GameSnapshot, bonuses?: GameBonuses, unlocked?: readonly string[]): Game {
-    if (snap.version !== 2 || snap.mapId !== map.id || snap.mapSignature !== mapSignature(map)) {
+    if (snap.version !== 3 || snap.mapId !== map.id || snap.mapSignature !== mapSignature(map)) {
       throw new Error('sauvegarde incompatible');
     }
     const game = new Game(map, config, {
       mapFactor: snap.mapFactor,
       startMoney: snap.startMoney,
+      ...(snap.seed === undefined ? {} : { seed: snap.seed }),
       ...(bonuses ? { bonuses } : {}),
       ...(unlocked ? { unlocked } : {}),
       mode: snap.mode ?? 'classic',
@@ -741,12 +830,13 @@ export class Game {
       const slot = game.slotsById.get(t.slotId);
       if (!tc || !slot) continue;
       game.addTower({ id: t.id, config: tc, slot, level: t.level, invested: t.invested, cooldown: t.cooldown, angle: t.angle });
+      Object.assign(game.towerBySlot.get(slot.id)!, { focus: t.focus ?? 0, targetId: t.targetId ?? null });
     }
     game.refreshBoosts();
-    for (const e of snap.enemies) {
+    for (const { state, ...e } of snap.enemies) {
       const ec = game.enemyConfigs.get(e.type);
       if (!ec || e.pathIndex >= game.paths.length) continue;
-      const enemy: Enemy = { ...e, config: ec, remaining: 0, slow: 0, x: 0, y: 0, prevX: 0, prevY: 0, dirX: 1, dirY: 0, alive: true };
+      const enemy: Enemy = { ...freshState(ec, e.maxHp), ...structuredClone(state), ...e, config: ec };
       game.positionEnemy(enemy);
       enemy.prevX = enemy.x;
       enemy.prevY = enemy.y;
@@ -769,7 +859,7 @@ export class Game {
       if (this._countdown <= 0) this.launchNextWave();
     }
     this.updateSpawns(dt);
-    this.updateFields();
+    this.updateAuras();
     this.updateEnemies(dt);
     if (this._phase !== 'running') return;
     this.updateTowers(dt);
@@ -808,7 +898,7 @@ export class Game {
       return;
     }
     const number = ++this._wavesLaunched;
-    const plan = buildWavePlan(number, this.config.waves, this.rng, this.mapFactor);
+    const plan = buildWavePlan(number, this.config.waves, this.seed, this.mapFactor);
     this.activeWaves.push({
       number,
       queue: plan.enemies,
@@ -819,7 +909,7 @@ export class Game {
       pending: plan.enemies.length,
     });
     this._countdown = null;
-    this.events.push({ type: 'waveStarted', wave: number, boss: plan.enemies.includes(this.config.waves.boss), called });
+    this.events.push({ type: 'waveStarted', wave: number, boss: bossOf(number, this.config.waves), called });
   }
 
   private updateSpawns(dt: number): void {
@@ -831,7 +921,7 @@ export class Game {
         if (!config) throw new Error(`Ennemi inconnu : ${wave.queue[wave.nextIndex]}`);
         const pathIndex = this.spawnCount++ % this.paths.length;
         const enemy = this.spawnEnemy(wave, config, pathIndex, config.speed * -wave.spawnTimer);
-        if (config.id === this.config.waves.boss) {
+        if (config.boss) {
           this.events.push({ type: 'bossSpawned', enemyId: enemy.id, wave: wave.number });
         }
         wave.nextIndex++;
@@ -859,18 +949,10 @@ export class Game {
       wave: wave.number,
       pathIndex,
       distance,
-      remaining: 0,
       offset: max > 0 ? this.rng.range(-max, max) : 0,
       hp,
       maxHp: hp,
-      slow: 0,
-      x: 0,
-      y: 0,
-      prevX: 0,
-      prevY: 0,
-      dirX: 1,
-      dirY: 0,
-      alive: true,
+      ...freshState(config, hp),
     };
     this.positionEnemy(enemy);
     enemy.prevX = enemy.x;
@@ -890,31 +972,70 @@ export class Game {
     enemy.remaining = path.length - enemy.distance;
   }
 
-  /** Champs des purificateurs : chaque virus subit le plus fort ralentissement qui le touche. */
-  private updateFields(): void {
-    for (const enemy of this.enemies) enemy.slow = 0;
+  /** Effets de zone, refaits à chaque pas : champs, radars, robots qui soignent, accélèrent ou brouillent. */
+  private updateAuras(): void {
+    for (const enemy of this.enemies) {
+      enemy.slow = 0;
+      enemy.haste = 0;
+      enemy.revealed = false;
+    }
     for (const tower of this.towers) {
-      if (tower.config.attack !== 'field') continue;
-      const r2 = tower.range * tower.range;
+      tower.jammed = 0;
+      const field = tower.config.attack === 'field';
+      if (!field && !tower.config.reveal) continue;
       let any = false;
-      for (const enemy of this.enemies) {
-        if (!enemy.alive) continue;
-        const dx = enemy.x - tower.x;
-        const dy = enemy.y - tower.y;
-        if (dx * dx + dy * dy > r2) continue;
-        if (tower.slow > enemy.slow) enemy.slow = tower.slow;
+      this.forEachNear(tower.x, tower.y, tower.range, (enemy) => {
+        if (tower.config.reveal) enemy.revealed = true;
+        if (!field || enemy.config.slowImmune) return;
+        enemy.slow = Math.max(enemy.slow, this.resisted(enemy, tower.slow));
         any = true;
+      });
+      if (field) tower.targetId = any ? 0 : null;
+    }
+    for (const source of this.enemies) {
+      const { haste, jam } = source.config;
+      if (!source.alive || (!haste && !jam)) continue;
+      if (haste) {
+        this.forEachNear(source.x, source.y, haste.range, (e) => {
+          if (e !== source) e.haste = Math.max(e.haste, haste.factor);
+        });
       }
-      tower.targetId = any ? 0 : null;
+      if (jam) {
+        for (const t of this.towers) {
+          if (Math.hypot(t.x - source.x, t.y - source.y) <= jam.range) t.jammed = Math.max(t.jammed, jam.rate);
+        }
+      }
     }
   }
 
-  private updateEnemies(dt: number): void {
+  private forEachNear(x: number, y: number, range: number, act: (enemy: Enemy) => void): void {
+    const r2 = range * range;
     for (const enemy of this.enemies) {
+      if (enemy.alive && (enemy.x - x) ** 2 + (enemy.y - y) ** 2 <= r2) act(enemy);
+    }
+  }
+
+  /** Un boss résiste en partie aux ralentissements, immobilisations et reculs. */
+  private resisted(enemy: Enemy, amount: number): number {
+    return enemy.config.boss ? amount * (1 - this.config.effects.bossResist) : amount;
+  }
+
+  private updateEnemies(dt: number): void {
+    // Liste figée : les robots fabriqués pendant ce pas bougeront au suivant.
+    for (let i = 0, n = this.enemies.length; i < n; i++) {
+      const enemy = this.enemies[i]!;
       if (!enemy.alive) continue;
       enemy.prevX = enemy.x;
       enemy.prevY = enemy.y;
-      enemy.distance += enemy.config.speed * this.difficulty.speed * (1 - enemy.slow) * dt;
+      this.updateCondition(enemy, dt);
+      if (!enemy.alive) continue;
+      if (enemy.stunned > 0) {
+        enemy.stunned -= dt;
+        continue;
+      }
+      this.useAbilities(enemy, dt);
+      const sprint = enemy.config.sprint && enemy.hp < enemy.maxHp / 2 ? enemy.config.sprint : 1;
+      enemy.distance += enemy.config.speed * this.difficulty.speed * sprint * (1 + enemy.haste) * (1 - enemy.slow) * dt;
       const path = this.paths[enemy.pathIndex]!;
       if (enemy.distance >= path.length) {
         this.enemyReachedBase(enemy);
@@ -925,11 +1046,67 @@ export class Game {
     }
   }
 
+  /** Piratage, bouclier qui se recharge, répit après une immobilisation. */
+  private updateCondition(enemy: Enemy, dt: number): void {
+    const { effects } = this.config;
+    if (enemy.stunned <= 0 && enemy.stunWait > 0) enemy.stunWait -= dt;
+    if (enemy.maxShield > 0 && enemy.shield < enemy.maxShield) {
+      if (enemy.shieldWait > 0) enemy.shieldWait -= dt;
+      else enemy.shield = Math.min(enemy.maxShield, enemy.shield + enemy.maxShield * effects.shieldRegen * dt);
+    }
+    if (enemy.dot.left > 0) {
+      const seconds = Math.min(dt, enemy.dot.left);
+      enemy.dot.left -= dt;
+      // Le piratage agit de l'intérieur : ni blindage, ni bouclier.
+      this.loseHp(enemy, enemy.dot.dps * seconds);
+    }
+  }
+
+  /** Soins, fabrication, bonds. */
+  private useAbilities(enemy: Enemy, dt: number): void {
+    const { heal, spawn, blink } = enemy.config;
+    if (heal) {
+      this.forEachNear(enemy.x, enemy.y, heal.range, (e) => {
+        if (e !== enemy) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * this.resisted(e, heal.rate) * dt);
+      });
+    }
+    if (!spawn && !blink) return;
+    enemy.timer += dt;
+    if (spawn && enemy.timer >= spawn.every && enemy.spawned < spawn.max) {
+      enemy.timer = 0;
+      const config = this.enemyConfigs.get(spawn.enemy);
+      const wave = this.activeWaves.find((w) => w.number === enemy.wave);
+      if (config && wave) {
+        enemy.spawned++;
+        wave.pending++;
+        this.spawnEnemy(wave, config, enemy.pathIndex, Math.max(0, enemy.distance - 3));
+      }
+    }
+    if (blink && enemy.timer >= blink.every) {
+      enemy.timer = 0;
+      const { x: fromX, y: fromY } = enemy;
+      // Jamais jusque dans la base : le dernier bout se fait à découvert.
+      enemy.distance = Math.max(enemy.distance, Math.min(enemy.distance + blink.distance, this.paths[enemy.pathIndex]!.length - 10));
+      this.positionEnemy(enemy);
+      enemy.prevX = enemy.x;
+      enemy.prevY = enemy.y;
+      this.events.push({ type: 'enemyBlinked', fromX, fromY, toX: enemy.x, toY: enemy.y });
+    }
+  }
+
   private enemyReachedBase(enemy: Enemy): void {
     enemy.alive = false;
-    this._damageTaken += enemy.config.baseDamage;
-    this._baseHp = Math.max(0, this._baseHp - enemy.config.baseDamage);
-    this.events.push({ type: 'baseHit', damage: enemy.config.baseDamage, baseHp: this._baseHp });
+    const { baseDamage, steal } = enemy.config;
+    if (steal) {
+      const amount = Math.min(this._money, steal);
+      this._money -= amount;
+      this.events.push({ type: 'stolen', amount });
+    }
+    if (baseDamage > 0) {
+      this._damageTaken += baseDamage;
+      this._baseHp = Math.max(0, this._baseHp - baseDamage);
+      this.events.push({ type: 'baseHit', damage: baseDamage, baseHp: this._baseHp });
+    }
     if (this._baseHp <= 0) {
       this._phase = 'defeat';
       this.pendingResolve = enemy;
@@ -939,11 +1116,25 @@ export class Game {
     this.resolveEnemy(enemy);
   }
 
+  /** Part de la portée à laquelle un dispositif voit ce robot (0 = il ne peut pas le toucher). */
+  private reach(config: TowerConfig, enemy: Enemy): number {
+    if (config.targets && (config.targets === 'air') !== (enemy.config.flying === true)) return 0;
+    return enemy.config.stealth && !enemy.revealed ? enemy.config.stealth : 1;
+  }
+
   private updateTowers(dt: number): void {
     for (const tower of this.towers) {
-      if (tower.config.attack === 'field' || tower.config.attack === 'support') continue;
-      tower.cooldown -= dt;
-      const target = selectTarget(tower.x, tower.y, tower.range, this.enemies);
+      const { attack, ramp, priority } = tower.config;
+      if (attack === 'field' || attack === 'support') continue;
+      tower.cooldown -= dt * (1 - tower.jammed);
+      const reach = (e: Enemy) => this.reach(tower.config, e);
+      let target = selectTarget(tower.x, tower.y, tower.range, this.enemies, reach, priority === 'strong' ? (e) => -e.hp : undefined);
+      if (ramp && target) {
+        // Le prisme garde sa cible tant qu'elle est à portée : c'est ainsi qu'il monte en puissance.
+        const kept = tower.targetId === null ? undefined : this.enemyById.get(tower.targetId);
+        if (kept && kept.alive && Math.hypot(kept.x - tower.x, kept.y - tower.y) <= tower.range * reach(kept)) target = kept;
+        tower.focus = target.id === tower.targetId ? Math.min(ramp.seconds, tower.focus + dt) : 0;
+      }
       tower.targetId = target ? target.id : null;
       if (!target) {
         if (tower.cooldown < 0) tower.cooldown = 0;
@@ -951,14 +1142,15 @@ export class Game {
       }
       tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
       if (tower.cooldown > 0) continue;
-      if (tower.config.attack === 'beam') this.fireBeam(tower, target);
-      else if (tower.config.attack === 'chain') this.fireChain(tower, target);
+      if (attack === 'beam') this.fireBeam(tower, target);
+      else if (attack === 'chain') this.fireChain(tower, target);
+      else if (attack === 'pulse') this.firePulse(tower);
       else this.fire(tower, target);
       tower.cooldown = Math.max(0, tower.cooldown + tower.fireInterval);
     }
   }
 
-  /** Rayon instantané (laser UV). */
+  /** Rayon instantané. */
   private fireBeam(tower: Tower, target: Enemy): void {
     this.events.push({
       type: 'beam',
@@ -969,10 +1161,20 @@ export class Game {
       toX: target.x,
       toY: target.y,
     });
-    this.damageEnemy(target, tower.damage);
+    const { ramp } = tower.config;
+    const power = ramp ? 1 + (ramp.max - 1) * (tower.focus / ramp.seconds) : 1;
+    this.hit(target, tower.damage * power, tower.config);
   }
 
-  /** Décharge de l'ioniseur : la cible, puis de proche en proche, de plus en plus faible. */
+  /** Onde autour du dispositif : tous les robots à portée qu'il peut toucher. */
+  private firePulse(tower: Tower): void {
+    this.events.push({ type: 'pulse', towerId: tower.id, towerType: tower.config.id, x: tower.x, y: tower.y, radius: tower.range });
+    for (const enemy of candidatesInRadius(tower.x, tower.y, tower.range, this.enemies)) {
+      if (this.reach(tower.config, enemy) > 0) this.hit(enemy, tower.damage, tower.config);
+    }
+  }
+
+  /** Arc électrique : la cible, puis de proche en proche, de plus en plus faible. */
   private fireChain(tower: Tower, target: Enemy): void {
     const { jumps, range, falloff } = tower.config.chain!;
     const hit = new Set<number>();
@@ -993,14 +1195,14 @@ export class Game {
         toY: y,
         ...(i > 0 ? { jump: true } : {}),
       });
-      this.damageEnemy(enemy, damage);
+      this.hit(enemy, damage, tower.config);
       damage *= falloff;
       from = { x, y };
       next = null;
       let nearest = range;
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - x, e.y - y);
-        if (e.alive && !hit.has(e.id) && d <= nearest) {
+        if (e.alive && !hit.has(e.id) && d <= nearest && (!e.config.stealth || e.revealed)) {
           nearest = d;
           next = e;
         }
@@ -1067,25 +1269,59 @@ export class Game {
     }
   }
 
-  /** Arrivée d'un projectile : une cible (gouttelette) ou toute une zone (nuage du diffuseur). */
+  /** Arrivée d'un projectile : une seule cible, ou toute une zone. */
   private impact(p: Projectile, target: Enemy | undefined): void {
     this.events.push({ type: 'impact', towerType: p.towerType, x: p.x, y: p.y, radius: p.splashRadius });
+    const config = this.towerConfigs.get(p.towerType);
+    if (!config) return;
     if (p.splashRadius > 0) {
       for (const enemy of candidatesInRadius(p.x, p.y, p.splashRadius, this.enemies)) {
-        this.damageEnemy(enemy, p.damage);
+        if (this.reach(config, enemy) > 0) this.hit(enemy, p.damage, config);
       }
     } else if (target && target.alive) {
-      this.damageEnemy(target, p.damage);
+      this.hit(target, p.damage, config);
     }
   }
 
-  private damageEnemy(enemy: Enemy, damage: number): void {
+  /** Coup porté par un dispositif : bouclier, blindage, puis ses effets (immobilisation, recul, piratage). */
+  private hit(enemy: Enemy, amount: number, tower: TowerConfig): void {
     if (!enemy.alive) return;
+    let damage = amount;
+    if (tower.attack === 'beam' && enemy.config.beamResist) damage *= 1 - enemy.config.beamResist;
+    enemy.shieldWait = this.config.effects.shieldDelay;
+    if (enemy.shield > 0) {
+      const bonus = tower.shieldBonus ?? 1;
+      const absorbed = Math.min(enemy.shield, damage * bonus);
+      enemy.shield -= absorbed;
+      damage -= absorbed / bonus;
+    }
+    if (tower.dot) {
+      const dps = (amount * tower.dot.factor) / tower.dot.seconds;
+      enemy.dot = { dps: Math.max(dps, enemy.dot.left > 0 ? enemy.dot.dps : 0), left: tower.dot.seconds };
+    }
+    if (tower.stun && enemy.stunned <= 0 && enemy.stunWait <= 0) {
+      enemy.stunned = this.resisted(enemy, tower.stun);
+      enemy.stunWait = this.config.effects.stunImmunity;
+    }
+    if (tower.knockback) enemy.distance = Math.max(0, enemy.distance - this.resisted(enemy, tower.knockback));
+    this.loseHp(enemy, damage * (1 - (enemy.config.armor ?? 0) * (1 - (tower.pierce ?? 0))));
+  }
+
+  private loseHp(enemy: Enemy, damage: number): void {
     enemy.hp -= damage;
     if (enemy.hp > 0) return;
+    if (enemy.config.revive && !enemy.revived) {
+      enemy.revived = true;
+      enemy.hp = enemy.maxHp * enemy.config.revive;
+      enemy.dot.left = 0;
+      enemy.stunned = this.config.effects.reviveSeconds;
+      this.events.push({ type: 'enemyRevived', x: enemy.x, y: enemy.y });
+      return;
+    }
     enemy.hp = 0;
     enemy.alive = false;
-    const reward = enemy.config.reward * (enemy.wave === this._boostedWave ? this.config.ads.boostMultiplier : 1);
+    const boost = enemy.wave === this._boostedWave ? this.config.ads.boostMultiplier : 1;
+    const reward = Math.round(enemy.config.reward * boost * (1 + this.supportAt('income', enemy.x, enemy.y)));
     this._money += reward;
     this._kills++;
     this._score += killScore(enemy.config, enemy.wave);
@@ -1101,7 +1337,7 @@ export class Game {
     this.resolveEnemy(enemy);
   }
 
-  /** Le Méga-virus neutralisé se divise : ses fragments repartent de l'endroit où il était. */
+  /** Certains robots neutralisés se divisent : ses fragments repartent de l'endroit où il était. */
   private split(enemy: Enemy): void {
     const childId = enemy.config.splitInto;
     const count = enemy.config.splitCount ?? 0;

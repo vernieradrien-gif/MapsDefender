@@ -2,7 +2,7 @@ import type { GameMap, Vec2 } from '../game/types';
 import { theme } from './theme';
 
 // Aperçu du tracé d'une carte (écran de choix du lieu) : vue à plat des rues,
-// des itinéraires des virus, des entrées et de la base.
+// des itinéraires des robots, des entrées et de la base.
 
 const ROUTE_COLOR = 'rgba(232, 72, 85, 0.75)';
 

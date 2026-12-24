@@ -2,7 +2,7 @@ import { distance } from '../game/path';
 import type { Bounds, Street, Vec2 } from '../game/types';
 
 // Graphe des rues : nœuds = carrefours et extrémités, arêtes = tronçons de rue
-// (avec leur tracé), pondérées par la longueur. Sert aux itinéraires des virus.
+// (avec leur tracé), pondérées par la longueur. Sert aux itinéraires des robots.
 
 export interface GraphNode {
   id: number;
@@ -258,7 +258,7 @@ export interface Route {
 }
 
 /**
- * Itinéraires des virus : le plus court chemin depuis chaque entrée, puis des
+ * Itinéraires des robots : le plus court chemin depuis chaque entrée, puis des
  * itinéraires supplémentaires (sans repasser par un même carrefour) jusqu'à ce
  * que chaque tronçon (de `required`, par défaut tous) soit emprunté par au
  * moins un itinéraire. Un tronçon qu'aucun itinéraire simple ne peut

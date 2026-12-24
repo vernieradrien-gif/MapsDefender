@@ -33,7 +33,7 @@ import {
   type PlaceMap,
   type PlaceMapInfo,
 } from './geo/placeMap';
-import { placeQuery } from './geo/osmMap';
+import { placeQuery, screenAspect } from './geo/osmMap';
 import { placeKey, type PlaceTarget } from './geo/places';
 import type { LatLon } from './geo/projection';
 import { fetchServers } from './geo/servers';
@@ -63,13 +63,15 @@ import { CareerScreen, stageTrack } from './ui/careerScreen';
 import { Coach, coachStep } from './ui/coach';
 import { el } from './ui/dom';
 import { Hud } from './ui/hud';
-import { towerIcon } from './ui/icons';
 import { attachGestures, findSlotAt } from './ui/input';
 import { LoadingScreen } from './ui/loadingScreen';
-import { HelpScreen, HomeScreen, SettingsScreen, UpgradesScreen, type MapChoice, type TowerUnlockView, type UpgradeView } from './ui/menus';
+import { HelpScreen, HomeScreen, SettingsScreen, UpgradesScreen, type MapChoice, type UpgradeView } from './ui/menus';
 import { PickBanner } from './ui/pickBanner';
 import { PlaceScreen } from './ui/placeScreen';
-import { RadialMenu } from './ui/radialMenu';
+import { BuildPanel } from './ui/buildPanel';
+import { BestiaryScreen, StoryScreen, type TowerSheet } from './ui/bestiaryScreen';
+import { recordRobots } from './game/bestiary';
+import { heightBonus } from './game/towers';
 import { EndScreen, PauseScreen, Toast, type EndNext } from './ui/screens';
 import { TowerMenu, type TowerMenuInfo } from './ui/towerMenu';
 
@@ -103,7 +105,7 @@ export interface DebugHooks {
   /** Laisse le joueur automatique « bon » construire et améliorer. */
   autoBuild(): void;
   callNextWave(): boolean;
-  /** Test de charge : base increvable et `count` virus d'un coup. */
+  /** Test de charge : base increvable et `count` robots d'un coup. */
   stress(count: number): void;
   /** Coût moyen (ms) d'une image dessinée, sur `frames` images. */
   renderCost(frames: number): number;
@@ -179,7 +181,7 @@ export class App {
   private readonly effects = new Effects();
   private readonly feedback = new Feedback();
   private readonly hud: Hud;
-  private readonly radial: RadialMenu;
+  private readonly buildPanel: BuildPanel;
   private readonly towerMenu: TowerMenu;
   private readonly home: HomeScreen;
   private readonly upgrades: UpgradesScreen;
@@ -190,6 +192,8 @@ export class App {
   private readonly coach: Coach;
   private readonly settings: SettingsScreen;
   private readonly help: HelpScreen;
+  private readonly bestiary: BestiaryScreen;
+  private readonly story: StoryScreen;
   private readonly pauseScreen: PauseScreen;
   private readonly endScreen: EndScreen;
   private readonly placeScreen: PlaceScreen;
@@ -260,16 +264,16 @@ export class App {
         if (this.state === 'playing') this.startPickBase('game');
       },
     });
-    this.radial = new RadialMenu(
+    this.buildPanel = new BuildPanel(
       root,
       this.config.towers.map((tower) => ({
         id: tower.id,
-        label: t(`tower.${tower.id}.name`),
-        detail: t(`tower.${tower.id}.short`),
+        name: t(`tower.${tower.id}.name`),
+        short: t(`tower.${tower.id}.short`),
         cost: tower.cost,
-        iconHtml: towerIcon(tower.id),
       })),
       (towerId) => this.buildTower(towerId),
+      () => this.closeMenus(),
     );
     this.towerMenu = new TowerMenu(root, {
       onUpgrade: () => this.upgradeSelected(),
@@ -287,6 +291,7 @@ export class App {
       onDifficulty: (id) => this.pickDifficulty(id),
       onCareer: () => this.openCareers(),
       onUpgrades: () => this.openMenu(this.upgrades, () => this.refreshUpgrades()),
+      onBestiary: () => this.openMenu(this.bestiary, () => this.bestiary.update({ robots: this.progress.robots, towers: this.towerSheets() })),
       onAchievements: () => this.openMenu(this.achievements, () => this.refreshAchievements()),
       onDailyGems: () => void this.dailyGems(),
       onSettings: () => this.openMenu(this.settings),
@@ -331,8 +336,15 @@ export class App {
         role: this.towerRole(tower),
         cost: tower.cost,
       })),
+      () => this.openMenu(this.story),
       () => this.showHome(),
     );
+    this.bestiary = new BestiaryScreen(root, this.config, () => this.showHome());
+    this.story = new StoryScreen(root, () => {
+      this.progress.settings.storySeen = true;
+      this.persist();
+      this.showHome();
+    });
     this.pauseScreen = new PauseScreen(
       root,
       () => this.resume(),
@@ -411,6 +423,7 @@ export class App {
 
     this.layout();
     this.showHome();
+    if (!this.progress.settings.storySeen) this.openMenu(this.story);
     this.placesReady = this.initPlaces().catch((error: unknown) => console.warn('Cartes enregistrées illisibles', error));
     // Consentement RGPD au premier lancement (Android), puis bannière de l'accueil.
     void this.ads.prepare().then(() => {
@@ -488,21 +501,20 @@ export class App {
     return t(`tower.${tower.id}.role`, { slow: Math.round(tower.slow * 100), boost: Math.round((tower.boost ?? 0) * 100) });
   }
 
-  private towerUnlocks(): TowerUnlockView[] {
+  /** Tous les dispositifs, avec ce qu'il reste à faire pour débloquer les autres. */
+  private towerSheets(): TowerSheet[] {
     const available = this.unlockedTowers();
-    return this.config.towers.flatMap((tower) => {
-      if (!tower.unlock) return [];
-      const { stat, goal } = tower.unlock;
-      return [
-        {
-          id: tower.id,
-          name: t(`tower.${tower.id}.name`),
-          role: this.towerRole(tower),
-          goal: available.includes(tower.id)
-            ? null
-            : { text: t(`achievement.stat.${stat}`, { goal }), value: Math.min(goal, this.progress.stats[stat]), goal },
-        },
-      ];
+    return this.config.towers.map((config) => {
+      const { unlock } = config;
+      const goal =
+        !unlock || available.includes(config.id)
+          ? null
+          : {
+              text: t(`achievement.stat.${unlock.stat}${unlock.goal === 1 ? '.one' : ''}`, { goal: unlock.goal }),
+              value: Math.min(unlock.goal, this.progress.stats[unlock.stat]),
+              goal: unlock.goal,
+            };
+      return { config, role: this.towerRole(config), goal };
     });
   }
 
@@ -612,14 +624,14 @@ export class App {
     this.hud.update(this.game, this.speed);
     this.updateTutorial();
     this.hud.setZoom(this.renderer.zoom);
-    if (this.radial.isOpen) this.radial.updatePrices((id) => this.game.costOf(id), this.game.money);
+    if (this.buildPanel.isOpen) this.buildPanel.updatePrices((id) => this.game.costOf(id), this.game.money);
     if (this.towerMenu.isOpen) this.towerMenu.updateMoney(this.game.money);
     const menuTower = this.towerMenu.towerId === null ? undefined : this.game.getTower(this.towerMenu.towerId);
     this.renderer.render(
       this.game,
       this.loop.alpha,
       {
-        selectedSlotId: this.radial.slotId,
+        selectedSlotId: this.buildPanel.slotId,
         hintSlotId: this.hintSlotId,
         selectedTowerId: this.selectedTowerId,
         nextRange: menuTower ? (this.game.nextLevelStats(menuTower)?.range ?? null) : null,
@@ -631,6 +643,10 @@ export class App {
   };
 
   private handleEvents(events: GameEvent[]): void {
+    for (const id of recordRobots(this.progress.robots, this.game.enemies, events)) {
+      this.progress.stats.robots++;
+      this.achievementBanner.pushRobot(id);
+    }
     if (events.length === 0) return;
     this.effects.consume(events, (towerId) => this.towerElevation(towerId), this.renderer.baseAnchor);
     this.feedback.consume(events);
@@ -638,7 +654,7 @@ export class App {
     this.unlockAchievements();
     for (const e of events) {
       if (e.type === 'waveStarted') {
-        this.toast.show(t(e.boss ? 'toast.bossWave' : 'toast.waveStarted', { wave: e.wave }), e.boss ? 2600 : 1600);
+        this.toast.show(t(e.boss ? 'toast.bossWave' : 'toast.waveStarted', { wave: e.wave, name: t(`enemy.${e.boss}.name`) }), e.boss ? 2600 : 1600);
       } else if (e.type === 'waveCleared') {
         this.toast.show(t('toast.waveCleared', { wave: e.wave, bonus: e.bonus }));
         // Sauvegarde automatique à chaque fin de vague.
@@ -647,7 +663,7 @@ export class App {
       } else if (e.type === 'breakStarted') {
         this.toast.show(t('toast.break', { seconds: e.seconds }), 3200);
       } else if (e.type === 'enemySplit') {
-        this.toast.show(t('toast.split', { count: e.count }));
+        if (this.config.enemies.some((c) => c.boss && c.id === e.enemyType)) this.toast.show(t('toast.split', { count: e.count, name: t(`enemy.${e.enemyType}.name`) }));
       } else if (e.type === 'gameOver') {
         this.onGameOver();
       }
@@ -691,7 +707,7 @@ export class App {
     if (!this.tutorial) return;
     const step =
       this.state === 'playing'
-        ? coachStep({ towers: this.game.towers.length, menuOpen: this.radial.isOpen, wavesLaunched: this.game.wavesLaunched })
+        ? coachStep({ towers: this.game.towers.length, menuOpen: this.buildPanel.isOpen, wavesLaunched: this.game.wavesLaunched })
         : null;
     if (this.state === 'playing' && step === null) return this.endTutorial();
     this.coach.show(step);
@@ -718,7 +734,7 @@ export class App {
     this.toast.show(t('help.zoomHint'), 4500);
   }
 
-  /** Emplacement libre le plus proche de la base : tous les virus y passent. */
+  /** Emplacement libre le plus proche de la base : tous les robots y passent. */
   private slotNearBase(minDistance = 0): TowerSlot | undefined {
     const base = this.game.map.base;
     const distance = (s: TowerSlot) => Math.hypot(s.x - base.x, s.y - base.y);
@@ -746,7 +762,7 @@ export class App {
   // --- Accueil et menus --------------------------------------------------------
 
   private hideOverlays(): void {
-    const screens = [this.home, this.upgrades, this.achievements, this.careers, this.bonus, this.settings, this.help, this.placeScreen, this.loading, this.pauseScreen, this.endScreen];
+    const screens = [this.home, this.upgrades, this.achievements, this.careers, this.bonus, this.settings, this.help, this.bestiary, this.story, this.placeScreen, this.loading, this.pauseScreen, this.endScreen];
     for (const screen of screens) {
       screen.hide();
     }
@@ -801,7 +817,7 @@ export class App {
         left: this.progress.stats.games > 0 ? dailyGemsLeft(this.progress.ads, Date.now(), this.config.ads.dailyGemsMax) : 0,
       },
       achievements: { done: this.achievementsDone(), total: this.config.achievements.length },
-      returning: this.progress.stats.games > 0,
+      robots: { seen: Object.keys(this.progress.robots).length, total: this.config.enemies.length },
       saved: saved && savedKnown ? { mapName: this.mapName(savedId), wave: saved.snapshot.wavesLaunched } : null,
       debugMoney: this.startMoney ?? null,
       fallback: this.mapFallback,
@@ -864,7 +880,7 @@ export class App {
             : null,
       };
     });
-    this.upgrades.update(this.progress.gems, views, this.towerUnlocks());
+    this.upgrades.update(this.progress.gems, views);
   }
 
   private buyUpgrade(id: string): void {
@@ -989,6 +1005,11 @@ export class App {
     }
   }
 
+  /** Forme des nouvelles cartes : celle de la zone visible de cet écran. */
+  private get aspect(): number | undefined {
+    return screenAspect(this.view.width, this.view.height, this.config);
+  }
+
   private mapWorker(): MapWorker {
     this.worker ??= createMapWorker(this.config);
     return this.worker;
@@ -1035,6 +1056,7 @@ export class App {
     this.generation = controller;
     this.lastRequest = request;
     const radius = this.placeRadius;
+    const { aspect } = this;
     const steps = [
       ...(request.kind === 'position' ? [{ id: 'name', label: t('loading.name') }] : []),
       { id: 'download', label: t('loading.download') },
@@ -1046,7 +1068,7 @@ export class App {
     try {
       const target = await this.resolveTarget(request, signal);
 
-      const cached = await this.mapCache?.get(placeKey(target.center, radius));
+      const cached = await this.mapCache?.get(placeKey(target.center, radius, aspect));
       if (cached && cached.info.version === PLACE_MAP_VERSION) {
         this.generation = null;
         return this.showReady(cached, target, { cached: true, fallback: false });
@@ -1054,6 +1076,7 @@ export class App {
       const outcome = await generatePlaceMap(target, radius, {
         config: this.config,
         signal,
+        ...(aspect === undefined ? {} : { aspect }),
         build: this.mapWorker().build,
         overpass: (query, s) => this.osm.overpass(query, s, (p) => this.showDownload(p)),
         onProgress: (p) => {
@@ -1253,7 +1276,7 @@ export class App {
   /** Quartier imaginaire, sans réseau (hors connexion, ou pour le plaisir). */
   private async imaginary(): Promise<void> {
     const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-    const place = imaginaryMap(seed, this.placeRadius, t('place.imaginaryName', { n: seed % 1000 }), this.config, Date.now());
+    const place = imaginaryMap(seed, this.placeRadius, t('place.imaginaryName', { n: seed % 1000 }), this.config, Date.now(), this.aspect);
     if (this.mapCache) {
       await this.mapCache.save(place, this.keptPlaceKeys());
       this.placeInfos = await this.mapCache.list();
@@ -1330,10 +1353,15 @@ export class App {
     await this.runCareer(t('career.new'), false, (signal) => this.buildImaginaryCareer(null, false, signal), false);
   }
 
+  private get careerShape(): { aspect?: number } {
+    const { aspect } = this;
+    return aspect === undefined ? {} : { aspect };
+  }
+
   private async buildImaginaryCareer(name: string | null, fallback: boolean, signal: AbortSignal): Promise<void> {
     const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
     const label = name ?? t('place.imaginaryName', { n: seed % 1000 });
-    const maps = await this.buildCareerMaps({ kind: 'imaginary', id: careerIdOf(null, seed), name: label, seed }, signal);
+    const maps = await this.buildCareerMaps({ kind: 'imaginary', id: careerIdOf(null, seed), name: label, seed, ...this.careerShape }, signal);
     if (signal.aborted) return;
     if (!maps) throw new Error('quartier imaginaire injouable');
     this.showCareerReady(this.careerOf(maps, label, t('map.imaginaryDetail'), null, seed, false), maps, fallback);
@@ -1368,7 +1396,7 @@ export class App {
 
   /** Un seul téléchargement, au plus grand rayon ; null si le lieu ne donne pas assez d'étapes jouables. */
   private async careerMaps(target: PlaceTarget, signal: AbortSignal): Promise<CareerMaps | null> {
-    const place = careerPlace(target, this.config);
+    const place = careerPlace(target, this.config, this.aspect);
     this.loading.setStep('download', 'active');
     const responseText = await this.osm.overpass(placeQuery(place, this.config), signal, (p) => this.showDownload(p));
     if (signal.aborted) return null;
@@ -1422,20 +1450,27 @@ export class App {
   }
 
   /** Cartes gardées sur l'appareil, ou refaites (nouvel appareil, cache vidé, nouvelle version du jeu). */
-  private async loadCareerMaps(entry: CareerEntry): Promise<CareerMaps | null> {
+  private async loadCareerMaps(entry: CareerEntry, resuming: boolean): Promise<CareerMaps | null> {
     await this.placesReady;
     const kept = await this.mapCache?.career(entry.id);
-    if (kept && kept.version === CAREER_MAP_VERSION) return kept;
+    if (kept) {
+      // Cartes d'avant la version 1.2, toujours en portrait : refaites si l'écran est large et le réseau présent.
+      const narrow = kept.version < CAREER_MAP_VERSION && this.aspect !== undefined;
+      if (resuming || !narrow || navigator.onLine === false) return kept;
+    }
     let maps: CareerMaps | null = null;
+    let cancelled = false;
     await this.runCareer(entry.name, false, async (signal) => {
-      this.toast.show(t('career.rebuild'), 3000);
+      this.toast.show(t(kept ? 'career.widen' : 'career.rebuild'), 3000);
       const { center, seed, name, detail, precise } = entry;
       maps = center
         ? await this.careerMaps({ center, name, detail, precise, query: null }, signal)
-        : await this.buildCareerMaps({ kind: 'imaginary', id: entry.id, name, seed }, signal);
-      if (!maps && !signal.aborted) throw new Error('carte injouable');
+        : await this.buildCareerMaps({ kind: 'imaginary', id: entry.id, name, seed, ...this.careerShape }, signal);
+      cancelled = signal.aborted;
+      if (!maps && !cancelled) throw new Error('carte injouable');
     }, entry.center !== null);
-    return maps;
+    // Pas de réseau : l'ancienne forme de la carte reste jouable.
+    return maps ?? (cancelled ? null : (kept ?? null));
   }
 
   /** Prépare l'étape en cours d'une carrière ; faux si ses cartes manquent. */
@@ -1446,7 +1481,7 @@ export class App {
     // « Réessayer » après une erreur de réseau relance cette carrière, pas la dernière recherche.
     this.lastRequest = null;
     this.retryCareerId = id;
-    const maps = await this.loadCareerMaps(entry);
+    const maps = await this.loadCareerMaps(entry, stage !== undefined);
     if (!maps) return false;
     this.retryCareerId = null;
     entry.radii = maps.stages.map((s) => s.radius);
@@ -1892,7 +1927,7 @@ export class App {
   }
 
   private closeMenus(): void {
-    this.radial.close();
+    this.buildPanel.close();
     this.towerMenu.close();
   }
 
@@ -1924,7 +1959,7 @@ export class App {
     }
     const tower = this.game.towerAt(slot.id);
     if (tower) {
-      this.radial.close();
+      this.buildPanel.close();
       if (this.towerMenu.towerId === tower.id) {
         this.towerMenu.close();
         this.selectedTowerId = null;
@@ -1935,13 +1970,15 @@ export class App {
       return;
     }
     this.towerMenu.close();
-    if (this.radial.slotId === slot.id) {
-      this.radial.close();
+    if (this.buildPanel.slotId === slot.id) {
+      this.buildPanel.close();
       return;
     }
     this.selectedTowerId = null;
-    this.radial.open(slot.id, this.renderer.slotScreen(slot), this.view, this.game.money, (id) => this.game.isUnlocked(id));
-    this.radial.updatePrices((id) => this.game.costOf(id), this.game.money);
+    const bonus = heightBonus(slot, this.config.heightBonus);
+    const place = bonus > 0 ? t('tower.heightBonus', { height: Math.round(slot.elevation), percent: Math.round(bonus * 100) }) : t('tower.padNoBonus');
+    this.buildPanel.open(slot.id, this.renderer.slotScreen(slot).y, place, (id) => this.game.isUnlocked(id));
+    this.buildPanel.updatePrices((id) => this.game.costOf(id), this.game.money);
   }
 
   private towerInfo(tower: Tower): TowerMenuInfo {
@@ -1952,21 +1989,21 @@ export class App {
       maxLevel: this.config.upgrades.maxLevel,
       range: tower.range,
       roof: slot?.kind === 'roof' ? { bonus: tower.heightBonus, height: slot.elevation } : null,
-      boost: { given: tower.boost, received: tower.boosted },
+      boost: { given: tower.boost, kind: tower.config.support ?? 'damage', received: tower.boosted },
       upgradeCost: this.game.nextUpgradeCost(tower),
       sellValue: this.game.sellValue(tower),
     };
   }
 
   private buildTower(towerId: string): void {
-    const slotId = this.radial.slotId;
+    const slotId = this.buildPanel.slotId;
     if (slotId === null || this.state !== 'playing') return;
     const result = this.game.placeTower(slotId, towerId);
     if (result === 'insufficient-funds') {
       this.toast.show(t('toast.notEnoughMoney'));
       return;
     }
-    this.radial.close();
+    this.buildPanel.close();
     const tower = this.game.towerAt(slotId);
     if (result === 'ok' && tower) this.select(tower.id);
   }
@@ -2007,7 +2044,7 @@ export class App {
 
   /** En partie : pause ; dans un menu : retour à l'accueil ; sur l'accueil : quitter. */
   private onBack(): 'handled' | 'exit' {
-    if (this.radial.isOpen || this.towerMenu.isOpen) {
+    if (this.buildPanel.isOpen || this.towerMenu.isOpen) {
       this.closeMenus();
       return 'handled';
     }
@@ -2037,7 +2074,8 @@ export class App {
           this.openCareers();
           return 'handled';
         }
-        if (this.careers.visible || this.upgrades.visible || this.achievements.visible || this.settings.visible || this.help.visible || this.placeScreen.visible) {
+        if (this.bestiary.visible && this.bestiary.back()) return 'handled';
+        if (this.bestiary.visible || this.story.visible || this.careers.visible || this.upgrades.visible || this.achievements.visible || this.settings.visible || this.help.visible || this.placeScreen.visible) {
           this.showHome();
           return 'handled';
         }
@@ -2065,7 +2103,7 @@ export class App {
       stress: (count) => {
         const config = structuredClone(this.config);
         config.base.hp = 1_000_000;
-        // Virus lents : ils restent tous à l'écran pendant la mesure.
+        // Robots lents : ils restent tous à l'écran pendant la mesure.
         for (const enemy of config.enemies) enemy.speed = 6;
         Object.assign(config.waves, { countBase: count, countPerWave: 0, spawnIntervalStart: 0.04, spawnIntervalMin: 0.04 });
         this.beginPlaying(new Game(this.map, config, { startMoney: 0, mapFactor: 1 }));

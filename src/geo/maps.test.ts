@@ -33,7 +33,7 @@ describe('carte réelle : Villagexpo (Saint-Michel-sur-Orge)', () => {
     expect(map.attribution).toBe('© OpenStreetMap contributors');
   });
 
-  it('les virus arrivent de l’extérieur, par des rues qui sortent de la carte, de plusieurs côtés', () => {
+  it('les robots arrivent de l’extérieur, par des rues qui sortent de la carte, de plusieurs côtés', () => {
     const { minX, minY, maxX, maxY } = map.bounds;
     const outside = (p: { x: number; y: number }) => p.x < minX || p.x > maxX || p.y < minY || p.y > maxY;
     for (const e of map.entries) {

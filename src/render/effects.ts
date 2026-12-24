@@ -2,12 +2,13 @@ import type { GameEvent } from '../game/events';
 import { t } from '../i18n';
 import type { Camera } from './camera';
 import { liftPx } from './cityLayer';
-import { enemySize, towerMuzzleHeight } from './sprites';
+import { enemySize } from './robots';
+import { towerMuzzleHeight } from './sprites';
 import { pickColor, theme } from './theme';
 
 // Effets visuels éphémères déclenchés par les événements de la simulation.
 // Ils vivent en temps de jeu (accélérés avec la vitesse, figés en pause).
-// Aucun effet violent : un virus neutralisé se dissout en fines particules.
+// Aucun effet violent : un robot neutralisé s'éteint dans quelques étincelles.
 
 interface Particle {
   /** Position d'origine (monde, m) et hauteur (m). */
@@ -63,10 +64,12 @@ interface Beam {
   type: string;
   toX: number;
   toY: number;
-  /** Saut d'un virus au suivant : part du sol. */
+  /** Saut d'un robot au suivant : part du sol. */
   jump: boolean;
   age: number;
 }
+
+const accentOf = (towerType: string) => theme.towers[towerType]?.accent ?? theme.towerBody;
 
 const TEXT_LIFE = 1;
 const CLOUD_LIFE = 0.9;
@@ -97,20 +100,20 @@ export class Effects {
     for (const e of events) {
       switch (e.type) {
         case 'shot':
-          if (e.towerType === 'pulverisateur') {
-            this.rings.push({ x: e.fromX, y: e.fromY, z: elevationOf(e.towerId) + 5, radius: 4, world: false, color: theme.droplet.stroke, age: 0, life: 0.2 });
+          if (e.towerType === 'impulseur') {
+            this.rings.push({ x: e.fromX, y: e.fromY, z: elevationOf(e.towerId) + 5, radius: 4, world: false, color: accentOf(e.towerType), age: 0, life: 0.2 });
           }
           break;
         case 'beam':
           this.beams.push({ fromX: e.fromX, fromY: e.fromY, elevation: elevationOf(e.towerId), type: e.towerType, toX: e.toX, toY: e.toY, jump: e.jump === true, age: 0 });
-          this.burst(e.toX, e.toY, 2, e.towerType === 'ioniseur' ? 3 : 5, () => (e.towerType === 'ioniseur' ? theme.spark.core : theme.beam.core), 60, -40);
+          if (e.towerType !== 'prisme') this.burst(e.toX, e.toY, 2, e.towerType === 'arc' ? 3 : 5, () => (e.towerType === 'arc' ? theme.spark.core : theme.beam.core), 60, -40);
           break;
         case 'impact':
           if (e.radius > 0) {
             this.clouds.push({ x: e.x, y: e.y, radius: e.radius, age: 0 });
             this.burst(e.x, e.y, 1, 8, () => theme.cloud.edge, 70, -60);
           } else {
-            this.rings.push({ x: e.x, y: e.y, z: 1.5, radius: 5, world: false, color: theme.droplet.stroke, age: 0, life: 0.25 });
+            this.rings.push({ x: e.x, y: e.y, z: 1.5, radius: 5, world: false, color: accentOf(e.towerType), age: 0, life: 0.25 });
           }
           break;
         case 'enemyDefeated':
@@ -118,8 +121,22 @@ export class Effects {
           this.rings.push({ x: e.x, y: e.y, z: 1.5, radius: enemySize(e.enemyType) * 1.8, world: false, color: theme.cloud.edge, age: 0, life: 0.35 });
           this.texts.push({ x: e.x, y: e.y, z: 3, text: `+${e.reward}`, color: theme.coinText, age: 0 });
           break;
+        case 'pulse':
+          this.rings.push({ x: e.x, y: e.y, z: 1, radius: e.radius, world: true, color: accentOf(e.towerType), age: 0, life: 0.45 });
+          break;
+        case 'enemyRevived':
+          this.rings.push({ x: e.x, y: e.y, z: 2, radius: 9, world: true, color: theme.enemies.phenix!.body, age: 0, life: 0.8 });
+          break;
+        case 'enemyBlinked':
+          for (const [x, y] of [[e.fromX, e.fromY], [e.toX, e.toY]] as const) {
+            this.rings.push({ x, y, z: 2, radius: 7, world: true, color: theme.enemies.sauteur!.body, age: 0, life: 0.4 });
+          }
+          break;
+        case 'stolen':
+          if (e.amount > 0) this.texts.push({ x: base.x, y: base.y, z: base.height + 14, text: t('fx.stolen', { amount: e.amount }), color: theme.coinText, age: 0 });
+          break;
         case 'enemySplit':
-          this.rings.push({ x: e.x, y: e.y, z: 2, radius: 14, world: true, color: theme.enemies.megavirus?.body ?? '#c0304a', age: 0, life: 0.5 });
+          this.rings.push({ x: e.x, y: e.y, z: 2, radius: 14, world: true, color: theme.enemies[e.enemyType]?.body ?? theme.fallback, age: 0, life: 0.5 });
           break;
         case 'baseHit':
           this.baseShake = 0.45;
@@ -211,7 +228,7 @@ export class Effects {
     this.baseShake = 0;
   }
 
-  /** Nuages désinfectants au sol (dessinés sous les virus). */
+  /** Souffles au sol (dessinés sous les robots). */
   drawGround(ctx: CanvasRenderingContext2D, cam: Camera): void {
     for (const c of this.clouds) {
       const k = c.age / CLOUD_LIFE;
@@ -233,12 +250,12 @@ export class Effects {
       const k = b.age / BEAM_LIFE;
       const x1 = cam.sx(b.fromX);
       const y1 = b.jump ? cam.sy(b.fromY) - 6 * unit : cam.sy(b.fromY) - liftPx(cam, b.elevation) - (towerMuzzleHeight(b.type) + 3) * unit;
-      const spark = b.type === 'ioniseur';
-      const colors = spark ? theme.spark : theme.beam;
+      const spark = b.type === 'arc';
+      const colors = spark ? theme.spark : { core: theme.beam.core, glow: accentOf(b.type) };
       const x2 = cam.sx(b.toX);
       const y2 = cam.sy(b.toY) - 6 * unit;
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 1 - k;
+      ctx.globalAlpha = (1 - k) * 0.6;
       ctx.strokeStyle = colors.glow;
       ctx.lineWidth = (spark ? 4 : 6) * unit;
       ctx.beginPath();
@@ -254,6 +271,7 @@ export class Effects {
       }
       ctx.lineTo(x2, y2);
       ctx.stroke();
+      ctx.globalAlpha = 1 - k;
       ctx.strokeStyle = colors.core;
       ctx.lineWidth = (spark ? 1.6 : 2) * unit;
       ctx.stroke();

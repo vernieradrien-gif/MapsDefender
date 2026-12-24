@@ -1,5 +1,5 @@
-import type { WavesConfig } from '../config';
-import type { Rng } from './rng';
+import type { WaveCompositionEntry, WavesConfig } from '../config';
+import { Rng } from './rng';
 
 export interface WavePlan {
   number: number;
@@ -30,6 +30,27 @@ export function isBossWave(wave: number, waves: WavesConfig): boolean {
   return wave % waves.bossEvery === 0;
 }
 
+/** Boss de cette vague (ils se succèdent), ou null. */
+export const bossOf = (wave: number, waves: WavesConfig): string | null =>
+  isBossWave(wave, waves) ? waves.bosses[(wave / waves.bossEvery - 1) % waves.bosses.length]! : null;
+
+/**
+ * Types de robots d'une vague : peu à la fois, pour rester lisible. Celui qui
+ * fait ses débuts y est toujours ; les autres sont tirés selon leur poids.
+ */
+export function waveTypes(wave: number, waves: WavesConfig, rng: Rng): WaveCompositionEntry[] {
+  const pool = waves.composition.filter((c) => c.fromWave <= wave);
+  if (pool.length <= waves.typesPerWave) return pool;
+  const chosen = pool.filter((c) => c.fromWave === wave);
+  const rest = pool.filter((c) => c.fromWave !== wave);
+  while (chosen.length < waves.typesPerWave && rest.length > 0) {
+    let r = rng.next() * rest.reduce((sum, c) => sum + c.weight, 0);
+    const i = rest.findIndex((c) => (r -= c.weight) < 0);
+    chosen.push(...rest.splice(i < 0 ? rest.length - 1 : i, 1));
+  }
+  return chosen;
+}
+
 export function waveSpawnInterval(wave: number, waves: WavesConfig): number {
   return Math.max(
     waves.spawnIntervalMin,
@@ -38,11 +59,10 @@ export function waveSpawnInterval(wave: number, waves: WavesConfig): number {
 }
 
 /**
- * Répartit `count` ennemis entre les types disponibles à cette vague,
+ * Répartit `count` ennemis entre les types de la vague,
  * proportionnellement à leur poids (méthode du plus fort reste).
  */
-export function waveComposition(wave: number, count: number, waves: WavesConfig): Map<string, number> {
-  const eligible = waves.composition.filter((c) => c.fromWave <= wave);
+export function waveComposition(count: number, eligible: readonly WaveCompositionEntry[]): Map<string, number> {
   const totalWeight = eligible.reduce((sum, c) => sum + c.weight, 0);
   const result = new Map<string, number>();
   if (eligible.length === 0 || totalWeight <= 0) return result;
@@ -65,17 +85,20 @@ export function waveComposition(wave: number, count: number, waves: WavesConfig)
 }
 
 /**
- * Plan complet d'une vague ; l'ordre d'apparition est mélangé avec le
- * générateur à graine. Le boss, s'il y en a un, ferme la marche.
+ * Plan complet d'une vague, déterminé par la graine de la partie et le numéro
+ * de la vague (on peut donc l'annoncer à l'avance). Le boss, s'il y en a un,
+ * ferme la marche.
  */
-export function buildWavePlan(wave: number, waves: WavesConfig, rng: Rng, factor = 1): WavePlan {
+export function buildWavePlan(wave: number, waves: WavesConfig, seed: number, factor = 1): WavePlan {
+  const rng = new Rng((seed ^ Math.imul(wave, 0x9e3779b1)) >>> 0);
   const count = waveEnemyCount(wave, waves, factor);
   const enemies: string[] = [];
-  for (const [enemy, n] of waveComposition(wave, count, waves)) {
+  for (const [enemy, n] of waveComposition(count, waveTypes(wave, waves, rng))) {
     for (let i = 0; i < n; i++) enemies.push(enemy);
   }
   rng.shuffle(enemies);
-  if (isBossWave(wave, waves)) enemies.push(waves.boss);
+  const boss = bossOf(wave, waves);
+  if (boss) enemies.push(boss);
   return {
     number: wave,
     enemies,

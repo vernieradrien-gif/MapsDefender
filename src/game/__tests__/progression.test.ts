@@ -53,13 +53,13 @@ describe('gemmes et améliorations permanentes', () => {
     const plain = newGame();
     const boosted = newGame(straightMap(), testConfig(), { bonuses });
     expect(boosted.startMoney).toBe(plain.startMoney + bonuses.startMoney);
-    expect(boosted.costOf('pulverisateur')).toBe(0);
-    expect(boosted.placeTower(1, 'pulverisateur')).toBe('ok');
+    expect(boosted.costOf('impulseur')).toBe(0);
+    expect(boosted.placeTower(1, 'impulseur')).toBe('ok');
     expect(boosted.money).toBe(boosted.startMoney);
     expect(boosted.freeTowers).toBe(0);
     expect(boosted.towerAt(1)!.invested).toBe(0);
-    expect(boosted.costOf('pulverisateur')).toBe(50);
-    plain.placeTower(1, 'pulverisateur');
+    expect(boosted.costOf('impulseur')).toBe(50);
+    plain.placeTower(1, 'impulseur');
     expect(boosted.towerAt(1)!.damage).toBeCloseTo(plain.towerAt(1)!.damage * bonuses.damage, 10);
     expect(boosted.towerAt(1)!.range).toBeCloseTo(plain.towerAt(1)!.range * bonuses.range, 10);
   });
@@ -89,8 +89,8 @@ describe('publicités récompensées : effets sur la partie', () => {
     run(game, 5);
     expect(game.phase).toBe('defeat');
     game.revive(20);
-    game.placeTower(1, 'pulverisateur');
-    game.placeTower(2, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
+    game.placeTower(2, 'impulseur');
     for (let i = 0; i < 60 * 30 && game.wavesCleared === 0 && !game.isOver; i++) game.step(1 / 60);
     expect(game.wavesCleared).toBe(1);
   });
@@ -100,16 +100,16 @@ describe('publicités récompensées : effets sur la partie', () => {
     expect(game.canBoost()).toBe(true);
     expect(game.boostNextWave()).toBe(true);
     expect(game.canBoost()).toBe(false);
-    game.placeTower(1, 'pulverisateur');
+    game.placeTower(1, 'impulseur');
     game.callNextWave();
     run(game, 1);
-    expect(game.canBoost()).toBe(false); // des virus sont en jeu
+    expect(game.canBoost()).toBe(false); // des robots sont en jeu
     const kills: number[] = [];
     for (let i = 0; i < 600; i++) {
       game.step(1 / 60);
       for (const e of eventsOf(game.drainEvents(), 'enemyDefeated')) kills.push(e.reward);
     }
-    const reward = config.enemies.find((e) => e.id === 'virus')!.reward;
+    const reward = config.enemies.find((e) => e.id === 'rouleur')!.reward;
     expect(kills.length).toBeGreaterThan(0);
     expect(kills.every((r) => r === reward * config.ads.boostMultiplier)).toBe(true);
   });

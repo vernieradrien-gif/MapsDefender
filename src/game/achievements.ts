@@ -25,13 +25,13 @@ export function countEvents(
   stats: PlayerStats,
   events: readonly GameEvent[],
   game: StatContext,
-  config: Pick<GameConfig, 'waves' | 'upgrades'>,
+  config: Pick<GameConfig, 'enemies' | 'upgrades'>,
 ): void {
   for (const e of events) {
     switch (e.type) {
       case 'enemyDefeated':
         stats.kills++;
-        if (e.enemyType === config.waves.boss) stats.bosses++;
+        if (config.enemies.some((c) => c.boss && c.id === e.enemyType)) stats.bosses++;
         break;
       case 'waveCleared':
         stats.bestWave = Math.max(stats.bestWave, game.wavesCleared);

@@ -94,9 +94,9 @@ export function dedupePlaces(places: readonly PlaceTarget[], radius = 400): Plac
   return kept;
 }
 
-/** Clé de cache : coordonnées arrondies (environ 10 m) et rayon. */
-export function placeKey(center: LatLon, radius: number): string {
-  return `${center.lat.toFixed(4)},${center.lon.toFixed(4)},${radius}`;
+/** Clé de cache : coordonnées arrondies (environ 10 m), rayon, et forme de la zone si elle n'est pas en portrait. */
+export function placeKey(center: LatLon, radius: number, aspect?: number): string {
+  return `${center.lat.toFixed(4)},${center.lon.toFixed(4)},${radius}${aspect === undefined ? '' : `x${aspect}`}`;
 }
 
 /** Identifiant de la carte d'un lieu (records, sauvegarde). */

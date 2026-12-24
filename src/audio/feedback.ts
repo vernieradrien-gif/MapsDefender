@@ -39,7 +39,10 @@ const SOUNDS: Record<SoundName, { notes: Note[]; minGapMs: number }> = {
   reward: { notes: melody([784, 1047], 0.09, 0.15), minGapMs: 200 },
 };
 
-const SHOTS: Record<string, SoundName> = { pulverisateur: 'spray', diffuseur: 'cloud', laser: 'laser', ioniseur: 'spark' };
+const SHOTS: Record<string, SoundName> = {
+  impulseur: 'spray', intercepteur: 'spray', recycleur: 'spray', filet: 'cloud', mortier: 'cloud', satellite: 'cloud',
+  laser: 'laser', perceur: 'laser', arc: 'spark', pirate: 'spark',
+};
 
 export class Feedback {
   sound = true;

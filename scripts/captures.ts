@@ -1,5 +1,5 @@
 // Captures d'écran automatiques (Playwright, viewport Pixel 7) et mesure de
-// fluidité avec 150 virus. Construit le site, le sert localement, joue les
+// fluidité avec 150 robots. Construit le site, le sert localement, joue les
 // scènes demandées et enregistre les images dans docs/captures/.
 //
 //   npm run captures                      # toutes les scènes
@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, devices, type Page } from 'playwright';
+import { chromium, devices, type BrowserContextOptions, type Page } from 'playwright';
 import { preview } from 'vite';
 import type { DebugHooks } from '../src/app';
 import { loadConfig } from '../src/config';
@@ -26,16 +26,16 @@ const device = forStore
   ? { ...devices['Pixel 7'], viewport: { width: 432, height: 768 }, deviceScaleFactor: 2.5 }
   : { ...devices['Pixel 7'], deviceScaleFactor: 2 };
 const STORE_SHOTS: Record<string, string> = {
-  '5-boss': '1-mega-virus',
+  '39-robots': '1-robots',
   '9-zoom': '2-quartier',
-  '23-six-dispositifs': '3-dispositifs',
+  '23-construire': '3-dispositifs',
   '14-choix-du-lieu': '4-choix-du-lieu',
   '17-carte-creee': '5-carte-creee',
-  '21-succes': '6-succes',
-  '11-ameliorations': '7-ameliorations',
+  '36-bestiaire': '6-bestiaire',
+  '37-fiche-robot': '7-fiche-robot',
   '29-carriere-etape-6': '8-carriere',
 };
-const STORE_SCENES = ['boss', 'zoom', 'dispositifs', 'lieu', 'menus', 'carriere'];
+const STORE_SCENES = ['robots', 'bestiaire', 'zoom', 'dispositifs', 'lieu', 'carriere'];
 const PORT = 4174;
 const base = `http://localhost:${PORT}/`;
 
@@ -145,6 +145,8 @@ async function replayOsm(page: Page): Promise<void> {
 /** Progression déjà entamée (accueil, améliorations, succès). */
 const PLAYER = {
   version: 1,
+  settings: { storySeen: true, tutorialDone: true },
+  robots: { rouleur: 214, fourmi: 96, trio: 41, drone: 33, blinde: 9, egide: 12, reparateur: 4, pilleur: 6, nerveux: 3, colosse: 1 },
   gems: 64,
   upgrades: { degats: 2, credits: 1 },
   records: { villagexpo: { bestWave: 17, bestScore: 52000, plays: 6, lastPlayed: '2026-10-25' } },
@@ -161,27 +163,30 @@ async function openAs(page: Page, query: string, progress: unknown = PLAYER): Pr
   await open(page, query);
 }
 
-const VETERAN = { version: 1, settings: { tutorialDone: true } };
+const VETERAN = { version: 1, settings: { storySeen: true, tutorialDone: true } };
 
 const scenes: Record<string, Scene> = {
   tutoriel: async (page) => {
     await open(page, '');
+    await shot(page, '35-histoire');
+    await page.getByRole('button', { name: 'Défendre le quartier' }).click();
+    await page.waitForTimeout(300);
     await shot(page, '1-accueil');
-    await page.getByRole('button', { name: 'Jouer', exact: true }).click();
+    await page.getByRole('button', { name: /^Jouer/ }).click();
     await page.waitForTimeout(500);
     await shot(page, '19-tutoriel');
   },
 
   poser: async (page) => {
-    // Pose : toucher un toit près de la base, choisir le Pulvérisateur.
+    // Pose : toucher un toit près de la base, choisir l'Impulseur.
     await openAs(page, '?debug', VETERAN);
-    await page.getByRole('button', { name: 'Jouer', exact: true }).click();
+    await page.getByRole('button', { name: /^Jouer/ }).click();
     await page.waitForTimeout(300);
     const slot = await hook(page, (h) => h.slotNearBase());
     if (!slot) throw new Error('aucun emplacement libre');
     await tap(page, slot.x, slot.y);
     await shot(page, '2-pose');
-    await page.getByRole('button', { name: /^Pulvérisateur/ }).click();
+    await page.getByRole('button', { name: /^Impulseur/ }).click();
     await page.waitForTimeout(500);
     await shot(page, '20-succes-debloque');
 
@@ -198,10 +203,10 @@ const scenes: Record<string, Scene> = {
   },
 
   boss: async (page, report) => {
-    // On avance jusqu'à la vague 10 et l'arrivée du Méga-virus dans le quartier.
+    // On avance jusqu'à la vague 10 et l'arrivée du boss dans le quartier.
     await openAs(page, '?debug', VETERAN);
     await hook(page, (h) => h.start());
-    await playUntil(page, "g.enemies.some((e) => e.config.id === 'megavirus' && e.distance > 30)");
+    await playUntil(page, "g.enemies.some((e) => e.config.id === 'colosse' && e.distance > 30)");
     await page.waitForTimeout(200);
     report.boss = await hook(page, (h) => ({ wave: h.game().wavesLaunched, baseHp: h.game().baseHp }));
     await shot(page, '5-boss');
@@ -245,10 +250,6 @@ const scenes: Record<string, Scene> = {
       await page.getByRole('button', { name }).click();
       await page.waitForTimeout(300);
       await shot(page, file);
-      if (file === '11-ameliorations') {
-        await page.locator('.tower-unlock').last().scrollIntoViewIfNeeded();
-        await shot(page, '34-dispositifs-a-debloquer');
-      }
       await page.getByRole('button', { name: 'Retour' }).click();
     }
     await page.getByRole('button', { name: 'Paramètres' }).click();
@@ -266,22 +267,48 @@ const scenes: Record<string, Scene> = {
     await shot(page, '18-deplacer-la-base');
   },
 
+  bestiaire: async (page) => {
+    // Robots rencontrés et à découvrir, fiche d'un robot, dispositifs à débloquer.
+    await openAs(page, '');
+    await page.getByRole('button', { name: /^Bestiaire/ }).click();
+    await page.waitForTimeout(300);
+    await shot(page, '36-bestiaire');
+    await page.getByRole('button', { name: /^Blindé/ }).click();
+    await shot(page, '37-fiche-robot');
+    await page.getByRole('button', { name: 'Toutes les fiches' }).click();
+    await page.getByRole('tab', { name: 'Dispositifs' }).click();
+    await shot(page, '34-dispositifs-a-debloquer');
+    await page.getByRole('button', { name: /^Satellite|^Liaison/ }).click();
+    await shot(page, '38-fiche-dispositif');
+  },
+
   dispositifs: async (page) => {
-    // Les six dispositifs débloqués : menu de pose, dessins, décharges de l'ioniseur, zone du relais.
-    await openAs(page, '?debug', { ...VETERAN, stats: { games: 9, bestWave: 30, stars: 12 } });
+    // Tous les dispositifs débloqués : panneau de construction, puis dessins sur les toits.
+    const stats = { games: 9, bestWave: 30, stars: 15, kills: 900, bosses: 5, victories: 2, careerStages: 6 };
+    await openAs(page, '?debug', { ...VETERAN, stats });
     await hook(page, (h) => h.start());
     const slot = await hook(page, (h) => h.slotNearBase());
     if (!slot) throw new Error('aucun emplacement libre');
     await tap(page, slot.x, slot.y);
-    await shot(page, '23-six-dispositifs');
-    await page.evaluate(`(() => { const g = window.streetDefense.game(); const b = g.map.base;
+    await page.waitForTimeout(300);
+    await shot(page, '23-construire');
+    await page.getByRole('button', { name: 'Fermer' }).click();
+    await page.evaluate(`(() => { const g = window.streetDefense.game(); g.supply = null; const b = g.map.base; Object.defineProperty(g, '_money', { value: 99999, writable: true });
       const near = g.map.slots.filter((s) => !g.towerAt(s.id)).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y));
-      ['relais', 'ioniseur', 'laser', 'purificateur', 'diffuseur', 'pulverisateur', 'ioniseur'].forEach((id, i) => g.placeTower(near[i * 2].id, id)); })()`);
+      g.config.towers.forEach((t, i) => g.placeTower(near[i * 2 + 1].id, t.id)); })()`);
     await page.getByRole('button', { name: 'Zoomer', exact: true }).click();
     await page.getByRole('button', { name: 'Zoomer', exact: true }).click();
-    await playUntil(page, "g.enemies.filter((e) => Math.hypot(e.x - g.map.base.x, e.y - g.map.base.y) < 70).length > 2", { early: false });
-    await page.waitForTimeout(250);
-    await shot(page, '24-ioniseur-relais');
+    await page.waitForTimeout(500);
+    await shot(page, '24-tous-les-dispositifs');
+  },
+
+  robots: async (page) => {
+    // Une vague avancée : robots variés à l'écran.
+    await openAs(page, '?debug', VETERAN);
+    await hook(page, (h) => h.start());
+    await page.evaluate(`(() => { const g = window.streetDefense.game(); g._baseHp = 1e6; g._wavesLaunched = 27; for (let i = 0; i < 3; i++) { window.streetDefense.callNextWave(); window.streetDefense.fastForward(9); } g._baseHp = 14; })()`);
+    await page.waitForTimeout(300);
+    await shot(page, '39-robots');
   },
 
   progression: async (page) => {
@@ -398,7 +425,27 @@ const scenes: Record<string, Scene> = {
   },
 };
 
-/** Fluidité avec 150 virus : jouée seule, pour que la mesure reste fiable. */
+/** Écran d'ordinateur : la carte remplit aussi les côtés, à chaque étape de la carrière. */
+const wideScene: Scene = async (page, report) => {
+  await openAs(page, '?debug', VETERAN);
+  await page.getByRole('button', { name: /^Carrière/ }).click();
+  await page.getByRole('button', { name: 'Nouvelle carrière' }).click();
+  await page.getByRole('button', { name: /imaginaire/i }).click();
+  await page.locator('.map-preview').waitFor({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Commencer' }).click();
+  const shapes: string[] = [];
+  for (let stage = 1; stage <= 3; stage++) {
+    await page.waitForTimeout(2300);
+    shapes.push((await page.evaluate('(() => { const b = window.streetDefense.game().map.bounds; return Math.round(b.maxX - b.minX) + " × " + Math.round(b.maxY - b.minY); })()')) as string);
+    await shot(page, `40-ecran-large-etape-${stage}`);
+    await hook(page, (h) => h.win());
+    await page.waitForTimeout(1300);
+    await page.getByRole('button', { name: 'Agrandir le quartier' }).click();
+  }
+  report.wide = shapes;
+};
+
+/** Fluidité avec 150 robots : jouée seule, pour que la mesure reste fiable. */
 const performanceScene: Scene = async (page, report) => {
   await openAs(page, '?debug', VETERAN);
   await hook(page, (h) => h.stress(150));
@@ -412,14 +459,14 @@ const performanceScene: Scene = async (page, report) => {
   const enemies = await hook(page, (h) => h.game().enemies.length);
   const renderMs = await hook(page, (h) => h.renderCost(120));
   report.performance = { enemies, fps: Math.round(fps * 10) / 10, renderMs: Math.round(renderMs * 100) / 100 };
-  await shot(page, '8-perf-150-virus');
+  await shot(page, '8-perf-150-robots');
 };
 
 /** Scènes jouées en même temps (chacune dans son propre navigateur vierge). */
 const PARALLEL = 3;
 
 async function main(): Promise<void> {
-  const asked = process.argv.slice(2).filter((name) => name in scenes || name === 'fluidite');
+  const asked = process.argv.slice(2).filter((name) => name in scenes || name === 'fluidite' || name === 'large');
   const only = asked.length === 0 && forStore ? STORE_SCENES : asked;
   const wanted = (name: string) => only.length === 0 || only.includes(name);
   await mkdir(outDir, { recursive: true });
@@ -427,9 +474,10 @@ async function main(): Promise<void> {
   const browser = await chromium.launch();
   const errors: string[] = [];
   const report: Report = { viewport: device.viewport };
-  const play = async (name: string, scene: Scene) => {
-    const context = await browser.newContext(device);
+  const play = async (name: string, scene: Scene, options: BrowserContextOptions = device) => {
+    const context = await browser.newContext(options);
     const page = await context.newPage();
+    page.setDefaultTimeout(12_000);
     page.on('pageerror', (e) => errors.push(`${name} : ${e.message}`));
     try {
       await scene(page, report);
@@ -443,7 +491,9 @@ async function main(): Promise<void> {
   try {
     console.log('Captures (Pixel 7, 412 × 915) :');
     if (wanted('fluidite')) await play('fluidite', performanceScene);
-    const queue = Object.entries(scenes).filter(([name]) => wanted(name));
+    const wide: BrowserContextOptions = { viewport: { width: 1600, height: 900 }, locale: 'fr-FR' };
+    const queue: Parameters<typeof play>[] = Object.entries(scenes).filter(([name]) => wanted(name));
+    if (wanted('large')) queue.unshift(['large', wideScene, wide]);
     await Promise.all(
       Array.from({ length: PARALLEL }, async () => {
         for (let next = queue.shift(); next; next = queue.shift()) await play(...next);

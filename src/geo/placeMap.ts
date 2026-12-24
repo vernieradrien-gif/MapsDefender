@@ -110,6 +110,8 @@ export interface GenerateDeps {
   build: MapBuildFn;
   onProgress?: (progress: GenerationProgress) => void;
   signal: AbortSignal;
+  /** Forme de la zone (voir screenAspect). */
+  aspect?: number;
   now?: () => number;
 }
 
@@ -124,9 +126,9 @@ export interface GenerationOutcome {
  * un lieu sans carte jouable, même agrandi, donne une carte imaginaire.
  */
 export async function generatePlaceMap(target: PlaceTarget, radius: number, deps: GenerateDeps): Promise<GenerationOutcome> {
-  const { config, signal } = deps;
+  const { config, signal, aspect } = deps;
   const now = deps.now ?? Date.now;
-  const key = placeKey(target.center, radius);
+  const key = placeKey(target.center, radius, aspect);
   const problems: string[] = [];
   for (const r of radiusSteps(radius, config)) {
     if (signal.aborted) throw new OsmError('aborted', 'annulé');
@@ -135,6 +137,7 @@ export async function generatePlaceMap(target: PlaceTarget, radius: number, deps
       name: target.name,
       center: target.center,
       radius: r,
+      ...(aspect === undefined ? {} : { aspect }),
       seedKey: placeSeedKey(target, radius),
       precise: target.precise,
     };
@@ -170,7 +173,7 @@ export async function generatePlaceMap(target: PlaceTarget, radius: number, deps
     problems.push(`${r} m : ${result.ok ? result.problems.join(', ') : result.error}`);
   }
   deps.onProgress?.({ step: 'fallback' });
-  const place = imaginaryMap(placeSeedOf(target, radius), radius, target.name, config, now());
+  const place = imaginaryMap(placeSeedOf(target, radius), radius, target.name, config, now(), aspect);
   return { place: { ...place, info: { ...place.info, center: target.center } }, fallbackReason: problems.join(' ; ') };
 }
 
@@ -190,8 +193,8 @@ export function withMovedBase(info: PlaceMapInfo, report: MapReport): PlaceMapIn
 }
 
 /** Quartier imaginaire jouable (secours, ou hors connexion), déterminé par la graine. */
-export function imaginaryMap(seed: number, radius: number, name: string, config: GameConfig, now: number): PlaceMap {
-  const zone = playZone(config, radius);
+export function imaginaryMap(seed: number, radius: number, name: string, config: GameConfig, now: number, aspect?: number): PlaceMap {
+  const zone = playZone(config, radius, aspect);
   const width = zone.maxX - zone.minX;
   const height = zone.maxY - zone.minY;
   for (let attempt = 0; attempt < config.places.fallbackAttempts; attempt++) {
