@@ -146,6 +146,13 @@ Choix faits sans validation explicite, à revoir si besoin.
 - **Bruitages** : le Prisme, l'Onde EMP et le Repousseur étaient muets, le vol de crédits aussi ; les tirs étaient presque inaudibles et le boss trop grave pour un haut-parleur de téléphone. Volumes revus, et un compresseur évite la saturation. Un test vérifie que chaque dispositif qui tire a un son. Cryo-champ, Radar, Relais et Recycleur agissent en continu : pas de bruit.
 - **Parties jouées en entier** (Villagexpo, Normal, joueur automatique simple) : un débutant avec l'argent normal tombe à la vague 22 ; avec 5 000 crédits de test, il atteint la vague 30 sur l'émulateur Android. Aucune erreur. Un débutant qui n'a que les deux premiers dispositifs va presque aussi loin que celui qui en a cinq (17,1 contre 16,4 vagues en moyenne sur 8 cartes).
 
+### Test fermé sur le Play Store (décembre 2026)
+
+- **Testeurs** : les quatre groupes Google déjà utilisés pour l'application Incognito, et les mêmes 178 pays.
+- **Annonces de test** pendant tout le test fermé : les vrais identifiants AdMob ne servent qu'à la production.
+- **Clé d'envoi propre au jeu**, créée par `scripts/create-upload-key.ps1` : le mot de passe est tapé par le propriétaire et n'est jamais dans le dépôt.
+- **Contact public** : l'adresse d'assistance d'AVApps, sans numéro de téléphone.
+
 ### Version 1.2.0, suite : base, carte du monde et nouvelle direction artistique (décembre 2026)
 
 - **Choix de la base** : le jeu la plaçait seul, et le bouton pour la déplacer n'existait que 10 s, jamais pendant le tutoriel. Chaque nouvelle partie (et chaque nouvelle carrière) commence maintenant par une étape « Où installes-tu ta base ? ». Un bâtiment est proposé : on peut commencer tout de suite.

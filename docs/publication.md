@@ -41,14 +41,14 @@ GitHub Pages, la racine est `https://vernieradrien-gif.github.io/`, donc un autr
 
 ## 3. Clé d'envoi et fichier à envoyer
 
-Crée la clé une seule fois (le mot de passe est demandé, il ne s'affiche pas) :
+Crée la clé une seule fois. Le script demande le mot de passe deux fois (il ne s'affiche pas), refuse
+d'écraser une clé existante et remplit `android/keystore.properties` (ignoré par git) :
 
 ```powershell
-& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$HOME\streetdefense-upload.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
+powershell -ExecutionPolicy Bypass -File scripts/create-upload-key.ps1
 ```
 
-Garde une copie de ce fichier et du mot de passe ailleurs que sur ce PC. Copie ensuite
-`android/keystore.properties.example` sous le nom `android/keystore.properties` et remplis-le (ignoré par git).
+Garde une copie de `streetdefense-upload.jks` (dans ton dossier utilisateur) et du mot de passe ailleurs que sur ce PC.
 
 Puis indique où sont Java et le SDK Android, et construis :
 
@@ -110,6 +110,7 @@ Ce tableau est ma lecture du code. Compare la partie AdMob avec
 | Recherches dans l'appli (adresse tapée) | Oui | Oui (serveurs OpenStreetMap) | Fonctionnement | Facultatif |
 | Position approximative (adresse IP) | Oui | Oui (AdMob) | Publicité, analyse, lutte contre la fraude | Obligatoire |
 | Interactions avec l'appli | Oui | Oui (AdMob) | idem | Obligatoire |
+| Journaux de plantage | Oui | Oui (AdMob) | idem | Obligatoire |
 | Diagnostics | Oui | Oui (AdMob) | idem | Obligatoire |
 | Identifiants de l'appareil | Oui | Oui (AdMob) | idem | Obligatoire |
 
